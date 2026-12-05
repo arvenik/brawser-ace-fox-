@@ -13,6 +13,11 @@
 - Голосовой ввод (`speech.wav` — генерируется на лету)
 - Встроенные страницы: стартовая (`start.html`), облако (`cloud.html`), плеер (`music.html`), стрим (`browstrim.html` через локальный HTTP-сервер на портах 8050–8059)
 
+## Скачать
+
+- **Готовый `.exe` (Windows):** [Скачать Ace Fox.exe](https://github.com/arvenik/brawser-ace-fox-/releases/download/1.3/Ace.Fox.exe) · [все релизы](https://github.com/arvenik/brawser-ace-fox-/releases/latest)
+- **Исходники (ZIP):** [main.zip](https://github.com/arvenik/brawser-ace-fox-/archive/refs/heads/main.zip)
+
 ## Установка и запуск из исходников
 
 ```bash
