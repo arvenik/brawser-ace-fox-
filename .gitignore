@@ -1,0 +1,9 @@
+# Сборка PyInstaller
+build/
+dist/
+pkg/
+__pycache__/
+*.pyc
+
+# Вспомогательное и локальные тесты
+server-test/
