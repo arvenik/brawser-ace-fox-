@@ -70,52 +70,34 @@ def save_history(e: list):
 # ---------- ТЕМА ----------
 
 DARK_STYLE = """
-QMainWindow, QDialog { background:#15161a; }
-QWidget { font-family:'Segoe UI',sans-serif; color:#e7eaf0; }
-QToolBar { background:#1b1d23; border:none; padding:6px 10px; spacing:4px; min-height:44px; }
-QToolBar::separator { background:#2b2f38; width:1px; margin:7px 5px; border-radius:1px; }
-QPushButton { background:#272b33; color:#e7eaf0; border:1px solid #323742; border-radius:8px; padding:7px 14px; font-size:13px; }
-QPushButton:hover { background:#31363f; border-color:#424955; }
-QPushButton:pressed { background:#3a404a; }
-QPushButton:disabled { color:#5b6371; background:#1f232a; border-color:#282c34; }
-QToolBar QPushButton { background:transparent; border:none; border-radius:8px; font-size:15px; padding:7px 10px; }
-QToolBar QPushButton:hover { background:#292e36; }
-QToolBar QPushButton:pressed { background:#333944; }
-QLineEdit, QPlainTextEdit, QTextEdit, QListWidget { background:#23262d; color:#e7eaf0; border:1px solid #303540; border-radius:9px; padding:6px 10px; selection-background-color:#ff7a1a; selection-color:#1c1917; }
-QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QListWidget:focus { border-color:#ff7a1a; }
-QLineEdit#urlBar { background:#23262d; border:1px solid #303540; border-radius:10px; padding:8px 14px; font-size:13px; margin:0 6px; }
-QLineEdit#urlBar:focus { border-color:#ff7a1a; background:#272a32; }
-QTabWidget::pane { border:none; top:-1px; }
-QTabBar { background:transparent; }
-QTabBar::tab { background:#1b1d23; color:#98a1b0; padding:8px 18px 9px; margin-right:3px; border-top-left-radius:9px; border-top-right-radius:9px; font-size:12px; }
-QTabBar::tab:selected { background:#272b33; color:#ffffff; }
-QTabBar::tab:hover:!selected { background:#22252c; color:#c8cfda; }
-QTabBar::close-button { border-radius:4px; }
-QTabBar::close-button:hover { background:#3a404a; }
-QDockWidget::title { background:#1b1d23; padding:8px 14px; border-bottom:1px solid #2b2f38; font-size:12px; }
-QStatusBar { background:#1b1d23; color:#8d96a5; border-top:1px solid #2b2f38; font-size:12px; }
+QMainWindow, QDialog { background:#17181c; } QWidget { font-family:'Segoe UI',sans-serif; }
+QToolBar { background:#1f2127; border:none; padding:4px 8px; spacing:3px; }
+QToolBar::separator { background:#2a2d34; width:1px; margin:6px 4px; }
+QPushButton { background:#2a2d34; color:#e8eaed; border:1px solid transparent; border-radius:7px; padding:6px 12px; font-size:13px; }
+QPushButton:hover { background:#343842; border-color:#3a3d45; } QPushButton:pressed { background:#3d414b; }
+QToolBar QPushButton { background:transparent; border:none; font-size:15px; padding:6px 9px; }
+QToolBar QPushButton:hover { background:#2e3138; border:none; } QToolBar QPushButton:pressed { background:#3a3d45; border:none; }
+QLineEdit, QPlainTextEdit, QListWidget { background:#24262c; color:#e8eaed; border:1px solid #2f323a; border-radius:7px; padding:5px 9px; selection-background-color:#ff7a1a; selection-color:#1c1917; }
+QLineEdit:focus { border-color:#ff7a1a; }
+QLineEdit#urlBar { background:#24262c; border:1px solid #2f323a; border-radius:9px; padding:6px 12px; font-size:13px; }
+QLineEdit#urlBar:focus { border-color:#ff7a1a; background:#26282f; }
+QTabWidget::pane { border:none; } QTabBar { background:#17181c; }
+QTabBar::tab { background:#1f2127; color:#9aa3b2; padding:7px 16px 8px; margin-right:3px; border-top-left-radius:8px; border-top-right-radius:8px; font-size:12px; }
+QTabBar::tab:selected { background:#2b2f37; color:#fff; } QTabBar::tab:hover:!selected { background:#272a31; }
+QDockWidget::title { background:#1f2127; padding:7px 12px; border-bottom:1px solid #2a2d34; font-size:12px; }
+QStatusBar { background:#1f2127; color:#9aa3b2; border-top:1px solid #2a2d34; font-size:12px; }
 QStatusBar::item { border:none; }
-QProgressBar { background:transparent; border:none; max-height:4px; } QProgressBar::chunk { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #ff7a1a,stop:1 #ffab5e); border-radius:2px; }
-QCheckBox, QRadioButton { color:#e7eaf0; spacing:9px; }
-QCheckBox::indicator, QRadioButton::indicator { width:16px; height:16px; border-radius:5px; border:1px solid #3f4450; background:#23262d; }
-QRadioButton::indicator { border-radius:8px; }
-QCheckBox::indicator:hover, QRadioButton::indicator:hover { border-color:#ff7a1a; }
-QCheckBox::indicator:checked, QRadioButton::indicator:checked { background:#ff7a1a; border-color:#ff7a1a; }
-QToolTip { background:#2e3440; color:#e7eaf0; border:1px solid #424955; padding:5px 9px; border-radius:6px; font-size:12px; }
-QScrollBar:vertical { background:transparent; width:10px; margin:3px; } QScrollBar::handle:vertical { background:#353b45; border-radius:5px; min-height:28px; }
-QScrollBar::handle:vertical:hover { background:#464e5b; } QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }
+QProgressBar { background:transparent; border:none; max-height:4px; } QProgressBar::chunk { background:#ff7a1a; border-radius:2px; }
+QCheckBox { color:#e8eaed; spacing:8px; }
+QCheckBox::indicator { width:16px; height:16px; border-radius:4px; border:1px solid #3a3d45; background:#24262c; }
+QCheckBox::indicator:checked { background:#ff7a1a; border-color:#ff7a1a; }
+QToolTip { background:#2b2f37; color:#e8eaed; border:1px solid #3a3d45; padding:4px 8px; border-radius:4px; font-size:12px; }
+QScrollBar:vertical { background:transparent; width:9px; margin:2px; } QScrollBar::handle:vertical { background:#343842; border-radius:4px; min-height:24px; }
+QScrollBar::handle:vertical:hover { background:#454a56; } QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background:transparent; }
-QScrollBar:horizontal { background:transparent; height:10px; margin:3px; } QScrollBar::handle:horizontal { background:#353b45; border-radius:5px; min-width:28px; }
-QScrollBar::handle:horizontal:hover { background:#464e5b; }
+QScrollBar:horizontal { background:transparent; height:9px; margin:2px; } QScrollBar::handle:horizontal { background:#343842; border-radius:4px; min-width:24px; }
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width:0; } QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background:transparent; }
-QWidget#findBar { background:#1b1d23; border-top:1px solid #2b2f38; } QLabel { color:#e7eaf0; }
-QMenu { background:#20242b; color:#e7eaf0; border:1px solid #323742; border-radius:9px; padding:5px; }
-QMenu::item { padding:7px 22px; border-radius:6px; }
-QMenu::item:selected { background:#31363f; }
-QMenu::separator { height:1px; background:#2b2f38; margin:5px 8px; }
-QComboBox { background:#23262d; color:#e7eaf0; border:1px solid #303540; border-radius:8px; padding:6px 10px; }
-QComboBox:hover { border-color:#424955; }
-QComboBox QAbstractItemView { background:#20242b; color:#e7eaf0; border:1px solid #323742; selection-background-color:#31363f; outline:none; }
+QWidget#findBar { background:#1f2127; border-top:1px solid #2a2d34; } QLabel { color:#e8eaed; }
 """
 
 # ---------- БЛОКИРОВЩИК РЕКЛАМЫ ----------
@@ -418,16 +400,14 @@ class AdeptClient(QObject):
 # ---------- ЗАСТАВКА ----------
 
 SPLASH_HTML = ('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Ace Fox</title><style>'
- 'html,body{margin:0;height:100%;background:radial-gradient(900px 520px at 50% 38%,#20242c 0%,#15161a 70%)}'
- 'body{display:flex;align-items:center;justify-content:center;'
- "font-family:'Segoe UI',sans-serif;overflow:hidden}.box{text-align:center}.logo{width:116px;height:116px;"
- 'margin:0 auto 26px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#ffb26b 0%,#ff7a1a 46%,#7c2d12 100%);'
- 'box-shadow:0 18px 50px -12px rgba(255,122,26,.55),0 0 0 1px rgba(255,255,255,.06) inset;'
- 'display:flex;align-items:center;justify-content:center;font-size:58px;opacity:0;transform:scale(.6);'
- 'animation:pop 1s cubic-bezier(.2,.9,.3,1.2) forwards .2s}h1{color:#f2f4f8;font-size:40px;letter-spacing:10px;'
- 'margin:0;font-weight:600;opacity:0;animation:fade 1.2s ease forwards .9s}.sub{color:#8d96a5;font-size:12px;'
- 'margin-top:14px;letter-spacing:4px;opacity:0;animation:fade 1.2s ease forwards 1.5s}.line{width:0;height:2px;'
- 'border-radius:2px;background:linear-gradient(90deg,transparent,#ff7a1a,transparent);margin:20px auto 0;animation:grow 1.4s ease forwards 1.3s}'
+ 'html,body{margin:0;height:100%;background:#17181c}body{display:flex;align-items:center;justify-content:center;'
+ "font-family:'Segoe UI',sans-serif;overflow:hidden}.box{text-align:center}.logo{width:110px;height:110px;"
+ 'margin:0 auto 26px;border-radius:50%;background:radial-gradient(circle at 32% 30%,#ff9440 0%,#ff7a1a 45%,#7c2d12 100%);'
+ 'display:flex;align-items:center;justify-content:center;font-size:56px;opacity:0;transform:scale(.6);'
+ 'animation:pop 1s cubic-bezier(.2,.9,.3,1.2) forwards .2s}h1{color:#e8eaed;font-size:40px;letter-spacing:10px;'
+ 'margin:0;font-weight:600;opacity:0;animation:fade 1.2s ease forwards .9s}.sub{color:#9aa3b2;font-size:13px;'
+ 'margin-top:12px;letter-spacing:3px;opacity:0;animation:fade 1.2s ease forwards 1.5s}.line{width:0;height:2px;'
+ 'background:linear-gradient(90deg,transparent,#ff7a1a,transparent);margin:18px auto 0;animation:grow 1.4s ease forwards 1.3s}'
  '@keyframes pop{to{opacity:1;transform:scale(1)}}@keyframes fade{to{opacity:1}}@keyframes grow{to{width:260px}}'
  '</style></head><body><div class="box"><div class="logo">🦊</div><h1>ACE FOX</h1><div class="line"></div>'
  '<div class="sub">ЗАГРУЗКА…</div></div></body></html>')
@@ -465,28 +445,22 @@ class SplashWindow(QWidget):
 
 START_HTML = ('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Ace Fox — старт</title>'
  '<script src="qrc:///qtwebchannel/qwebchannel.js"></script><style>'
- "body{font-family:'Segoe UI',sans-serif;margin:0;color:#e7eaf0;min-height:100vh;display:flex;flex-direction:column;"
- 'align-items:center;background:radial-gradient(1100px 560px at 50% -12%,#252a33 0%,#15161a 68%)}'
- '.logo{margin-top:68px;text-align:center}.logo h1{font-size:46px;color:#ff8a35;margin:0;letter-spacing:2px;'
- 'text-shadow:0 4px 24px rgba(255,122,26,.35)}'
- '.logo p{color:#8d96a5;margin:8px 0 0;font-size:14px}#searchbox{margin-top:32px;display:flex;gap:8px;width:min(620px,90vw)}'
- '#q{flex:1;background:#22252c;color:#e7eaf0;border:1px solid #2f3440;border-radius:13px;padding:14px 18px;'
- 'font-size:16px;outline:none;transition:border-color .15s,box-shadow .15s;box-shadow:0 8px 28px -14px rgba(0,0,0,.8)}'
- '#q:focus{border-color:#ff7a1a;box-shadow:0 0 0 3px rgba(255,122,26,.16),0 8px 28px -14px rgba(0,0,0,.8)}'
- '#go{background:linear-gradient(180deg,#ff8f3d,#ff7a1a);color:#1c1917;border:none;border-radius:13px;padding:0 24px;'
- 'font-size:15px;font-weight:bold;cursor:pointer;box-shadow:0 8px 22px -12px rgba(255,122,26,.9);transition:transform .12s,filter .12s}'
- '#go:hover{filter:brightness(1.07)}#go:active{transform:translateY(1px)}'
- '#engines{margin-top:14px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center}'
- '.eng{background:transparent;color:#8d96a5;border:1px solid #2f3440;border-radius:10px;padding:7px 14px;'
- 'cursor:pointer;font-size:13px;transition:all .15s}.eng:hover{color:#e7eaf0;background:#22252c}'
+ "body{font-family:'Segoe UI',sans-serif;margin:0;color:#e8eaed;min-height:100vh;display:flex;flex-direction:column;"
+ 'align-items:center;background:radial-gradient(1200px 600px at 50% -10%,#262a33 0%,#17181c 65%)}'
+ '.logo{margin-top:64px;text-align:center}.logo h1{font-size:46px;color:#ff7a1a;margin:0;letter-spacing:3px}'
+ '.logo p{color:#9aa3b2;margin:6px 0 0;font-size:14px}#searchbox{margin-top:30px;display:flex;gap:8px;width:min(600px,90vw)}'
+ '#q{flex:1;background:#24262c;color:#e8eaed;border:1px solid #2f323a;border-radius:12px;padding:13px 18px;'
+ 'font-size:16px;outline:none;transition:border-color .15s}#q:focus{border-color:#ff7a1a}'
+ '#go{background:#ff7a1a;color:#1c1917;border:none;border-radius:12px;padding:13px 22px;font-size:15px;'
+ 'font-weight:bold;cursor:pointer}#go:hover{background:#ff9440}#engines{margin-top:12px;display:flex;gap:6px}'
+ '.eng{background:transparent;color:#9aa3b2;border:1px solid #2f323a;border-radius:9px;padding:6px 13px;'
+ 'cursor:pointer;font-size:13px}.eng:hover{color:#e8eaed;background:#22252c}'
  '.eng.sel{background:#ff7a1a;color:#1c1917;border-color:#ff7a1a;font-weight:bold}'
- "h2{font-size:11px;color:#6d7686;margin:38px 0 12px;letter-spacing:2.5px;text-transform:uppercase;"
- 'border-bottom:1px solid #262a32;padding-bottom:7px;width:min(620px,90vw)}'
- '.grid,.fgrid{display:grid;grid-template-columns:repeat(4,132px);gap:10px}'
- '.tile{background:#1c1f26;border:1px solid #272b34;border-radius:13px;padding:16px 8px;text-align:center;'
- 'cursor:pointer;font-size:13px;color:#c8cfda;transition:background .15s,border-color .15s,transform .15s,box-shadow .15s}'
- '.tile:hover{background:#242832;border-color:#ff7a1a;color:#fff;transform:translateY(-3px);box-shadow:0 12px 26px -16px rgba(255,122,26,.8)}'
- '.tile .em{font-size:24px;display:block;margin-bottom:7px}.fgrid{margin-bottom:48px}'
+ "h2{font-size:12px;color:#6d7686;margin:34px 0 10px;letter-spacing:2px;text-transform:uppercase;"
+ 'border-bottom:1px solid #2a2d34;padding-bottom:6px}.grid,.fgrid{display:grid;grid-template-columns:repeat(4,132px);gap:10px}'
+ '.tile{background:#1f2127;border:1px solid #2a2d34;border-radius:12px;padding:15px 8px;text-align:center;'
+ 'cursor:pointer;font-size:13px}.tile:hover{background:#26282f;border-color:#ff7a1a;transform:translateY(-2px)}'
+ '.tile .em{font-size:24px;display:block;margin-bottom:6px}.fgrid{margin-bottom:44px}'
  '</style></head><body><div class="logo"><h1>🦊 Ace Fox</h1><p>Поиск, который ты выбираешь сам</p></div>'
  '<div id="searchbox"><input id="q" placeholder="Что ищем?" onkeydown="if(event.key==\'Enter\')doSearch()">'
  '<button id="go" onclick="doSearch()">Найти</button></div>'
@@ -1711,18 +1685,7 @@ class Browser(QMainWindow):
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK_STYLE if self.settings["dark_theme"] else "")
 
-if __name__ == "__main__":
-    settings = load_settings()
-    QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
-    if settings["dark_theme"]: sys.argv += ["--force-dark-mode"]
-    sys.argv += ["--disable-gpu"]
-    app = QApplication(sys.argv)
-    app.setWindowIcon(make_ace_fox_icon())
-    write_splash_page()
-    window = Browser(settings, load_account())
-    # ---------- ПРИВЕТСТВЕННОЕ МЕНЮ ----------
-
-APP_VERSION = "1.3"
+APP_VERSION = "1"
 
 def show_welcome():
     msg = QMessageBox()
@@ -1738,6 +1701,16 @@ def show_welcome():
     msg.setStandardButtons(QMessageBox.StandardButton.Ok)
     msg.exec()
 
+if __name__ == "__main__":
+    settings = load_settings()
+    QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+    if settings["dark_theme"]: sys.argv += ["--force-dark-mode"]
+    sys.argv += ["--disable-gpu"]
+    app = QApplication(sys.argv)
+    app.setWindowIcon(make_ace_fox_icon())
+    write_splash_page()
+    window = Browser(settings, load_account())
+    show_welcome()
     window.apply_theme(); window.refresh_account_status()
     splash = SplashWindow()
     splash.revealing.connect(window.show)
