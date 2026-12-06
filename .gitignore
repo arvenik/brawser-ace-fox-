@@ -1,8 +1,6 @@
 # Сборка PyInstaller
 build/
-build_new/
 dist/
-dist_new/
 pkg/
 __pycache__/
 *.pyc

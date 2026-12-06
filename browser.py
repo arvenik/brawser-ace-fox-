@@ -4,14 +4,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from PyQt6.QtCore import (Qt, QUrl, QSize, QTimer, QObject, pyqtSignal, pyqtSlot,
-                          QRectF, QPointF, QByteArray, QBuffer, QIODevice,
+                          QRectF, QPointF, QByteArray, QBuffer, QIODevice, QEvent,
                           QPropertyAnimation, QEasingCurve)
 from PyQt6.QtGui import (QIcon, QPixmap, QPainter, QColor, QPen, QBrush,
                          QPolygonF, QPainterPath, QFont, QShortcut, QKeySequence)
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QToolBar, QLineEdit, QTabWidget,
     QPushButton, QDockWidget, QLabel, QDialog, QVBoxLayout, QWidget, QHBoxLayout,
     QCheckBox, QFileDialog, QListWidget, QListWidgetItem, QPlainTextEdit,
-    QMessageBox, QProgressBar)
+    QMessageBox, QProgressBar, QSizeGrip, QAbstractButton)
 from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWebEngineCore import (QWebEngineProfile, QWebEngineUrlRequestInterceptor,
@@ -73,29 +73,29 @@ DARK_STYLE = """
 QMainWindow, QDialog { background:#17181c; } QWidget { font-family:'Segoe UI',sans-serif; }
 QToolBar { background:#1f2127; border:none; padding:4px 8px; spacing:3px; }
 QToolBar::separator { background:#2a2d34; width:1px; margin:6px 4px; }
-QPushButton { background:#2a2d34; color:#e8eaed; border:1px solid transparent; border-radius:7px; padding:6px 12px; font-size:13px; }
+QPushButton { background:#2a2d34; color:#e8eaed; border:1px solid transparent; border-radius:11px; padding:6px 12px; font-size:13px; }
 QPushButton:hover { background:#343842; border-color:#3a3d45; } QPushButton:pressed { background:#3d414b; }
 QToolBar QPushButton { background:transparent; border:none; font-size:15px; padding:6px 9px; }
 QToolBar QPushButton:hover { background:#2e3138; border:none; } QToolBar QPushButton:pressed { background:#3a3d45; border:none; }
-QLineEdit, QPlainTextEdit, QListWidget { background:#24262c; color:#e8eaed; border:1px solid #2f323a; border-radius:7px; padding:5px 9px; selection-background-color:#ff7a1a; selection-color:#1c1917; }
+QLineEdit, QPlainTextEdit, QListWidget { background:#24262c; color:#e8eaed; border:1px solid #2f323a; border-radius:11px; padding:6px 11px; selection-background-color:#ff7a1a; selection-color:#1c1917; }
 QLineEdit:focus { border-color:#ff7a1a; }
-QLineEdit#urlBar { background:#24262c; border:1px solid #2f323a; border-radius:9px; padding:6px 12px; font-size:13px; }
+QLineEdit#urlBar { background:#24262c; border:1px solid #2f323a; border-radius:13px; padding:6px 12px; font-size:13px; }
 QLineEdit#urlBar:focus { border-color:#ff7a1a; background:#26282f; }
 QTabWidget::pane { border:none; } QTabBar { background:#17181c; }
-QTabBar::tab { background:#1f2127; color:#9aa3b2; padding:7px 16px 8px; margin-right:3px; border-top-left-radius:8px; border-top-right-radius:8px; font-size:12px; }
+QTabBar::tab { background:#1f2127; color:#9aa3b2; padding:7px 16px 8px; margin-right:3px; border-top-left-radius:12px; border-top-right-radius:12px; font-size:12px; }
 QTabBar::tab:selected { background:#2b2f37; color:#fff; } QTabBar::tab:hover:!selected { background:#272a31; }
 QDockWidget::title { background:#1f2127; padding:7px 12px; border-bottom:1px solid #2a2d34; font-size:12px; }
 QStatusBar { background:#1f2127; color:#9aa3b2; border-top:1px solid #2a2d34; font-size:12px; }
 QStatusBar::item { border:none; }
 QProgressBar { background:transparent; border:none; max-height:4px; } QProgressBar::chunk { background:#ff7a1a; border-radius:2px; }
 QCheckBox { color:#e8eaed; spacing:8px; }
-QCheckBox::indicator { width:16px; height:16px; border-radius:4px; border:1px solid #3a3d45; background:#24262c; }
+QCheckBox::indicator { width:16px; height:16px; border-radius:6px; border:1px solid #3a3d45; background:#24262c; }
 QCheckBox::indicator:checked { background:#ff7a1a; border-color:#ff7a1a; }
-QToolTip { background:#2b2f37; color:#e8eaed; border:1px solid #3a3d45; padding:4px 8px; border-radius:4px; font-size:12px; }
-QScrollBar:vertical { background:transparent; width:9px; margin:2px; } QScrollBar::handle:vertical { background:#343842; border-radius:4px; min-height:24px; }
+QToolTip { background:#2b2f37; color:#e8eaed; border:1px solid #3a3d45; padding:5px 10px; border-radius:8px; font-size:12px; }
+QScrollBar:vertical { background:transparent; width:9px; margin:2px; } QScrollBar::handle:vertical { background:#343842; border-radius:5px; min-height:24px; }
 QScrollBar::handle:vertical:hover { background:#454a56; } QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background:transparent; }
-QScrollBar:horizontal { background:transparent; height:9px; margin:2px; } QScrollBar::handle:horizontal { background:#343842; border-radius:4px; min-width:24px; }
+QScrollBar:horizontal { background:transparent; height:9px; margin:2px; } QScrollBar::handle:horizontal { background:#343842; border-radius:5px; min-width:24px; }
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width:0; } QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background:transparent; }
 QWidget#findBar { background:#1f2127; border-top:1px solid #2a2d34; } QLabel { color:#e8eaed; }
 """
@@ -404,13 +404,21 @@ SPLASH_HTML = ('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><titl
  "font-family:'Segoe UI',sans-serif;overflow:hidden}.box{text-align:center}.logo{width:110px;height:110px;"
  'margin:0 auto 26px;border-radius:50%;background:radial-gradient(circle at 32% 30%,#ff9440 0%,#ff7a1a 45%,#7c2d12 100%);'
  'display:flex;align-items:center;justify-content:center;font-size:56px;opacity:0;transform:scale(.6);'
+ 'box-shadow:0 0 38px rgba(255,122,26,.6);'
  'animation:pop 1s cubic-bezier(.2,.9,.3,1.2) forwards .2s}h1{color:#e8eaed;font-size:40px;letter-spacing:10px;'
  'margin:0;font-weight:600;opacity:0;animation:fade 1.2s ease forwards .9s}.sub{color:#9aa3b2;font-size:13px;'
  'margin-top:12px;letter-spacing:3px;opacity:0;animation:fade 1.2s ease forwards 1.5s}.line{width:0;height:2px;'
  'background:linear-gradient(90deg,transparent,#ff7a1a,transparent);margin:18px auto 0;animation:grow 1.4s ease forwards 1.3s}'
+ '.ny{color:#ffcf3b;font-size:12px;letter-spacing:2px;margin-top:14px;opacity:0;animation:fade 1.2s ease forwards 1.7s}'
+ '.flake{position:fixed;top:-8vh;color:#e8f4ff;opacity:.7;animation:fall linear infinite}'
+ '@keyframes fall{to{transform:translateY(118vh) rotate(360deg)}}'
  '@keyframes pop{to{opacity:1;transform:scale(1)}}@keyframes fade{to{opacity:1}}@keyframes grow{to{width:260px}}'
  '</style></head><body><div class="box"><div class="logo">🦊</div><h1>ACE FOX</h1><div class="line"></div>'
- '<div class="sub">ЗАГРУЗКА…</div></div></body></html>')
+ '<div class="sub">ЗАГРУЗКА…</div><div class="ny">🎄 С НОВЫМ ГОДОМ 🎄</div></div>'
+ '<script>(function(){var f=["❄","❅","❆"];for(var i=0;i<26;i++){var d=document.createElement("span");'
+ 'd.className="flake";d.textContent=f[i%3];d.style.left=(Math.random()*100)+"%";'
+ 'd.style.fontSize=(8+Math.random()*12)+"px";d.style.animationDuration=(6+Math.random()*9)+"s";'
+ 'd.style.animationDelay=(-Math.random()*10)+"s";document.body.appendChild(d)}})();</script></body></html>')
 
 def write_splash_page():
     SPLASH_HTML_FILE.write_text(SPLASH_HTML, encoding="utf-8")
@@ -461,7 +469,19 @@ START_HTML = ('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title
  '.tile{background:#1f2127;border:1px solid #2a2d34;border-radius:12px;padding:15px 8px;text-align:center;'
  'cursor:pointer;font-size:13px}.tile:hover{background:#26282f;border-color:#ff7a1a;transform:translateY(-2px)}'
  '.tile .em{font-size:24px;display:block;margin-bottom:6px}.fgrid{margin-bottom:44px}'
- '</style></head><body><div class="logo"><h1>🦊 Ace Fox</h1><p>Поиск, который ты выбираешь сам</p></div>'
+ '#snow{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}'
+ '#snow i{position:absolute;top:-10vh;color:#e8f4ff;opacity:.75;animation:fall linear infinite}'
+ '@keyframes fall{to{transform:translateY(115vh) rotate(360deg)}}'
+ '.lights{position:fixed;top:0;left:0;right:0;height:6px;z-index:2;pointer-events:none;'
+ 'background:repeating-linear-gradient(90deg,#ff3b3b 0 14px,#ffcf3b 14px 28px,#3bff7a 28px 42px,#3bc8ff 42px 56px,#c46bff 56px 70px);'
+ 'opacity:.85;box-shadow:0 0 14px rgba(255,207,59,.6)}'
+ '.ny{margin-top:38px;padding:14px 22px;border-radius:14px;font-size:14px;color:#ffe9c7;'
+ 'background:rgba(255,122,26,.08);border:1px solid rgba(255,122,26,.35);text-align:center;'
+ 'box-shadow:0 10px 30px -18px rgba(255,122,26,.9)}'
+ '.ny b{color:#ffcf3b}'
+ '.logo h1,.logo p,#searchbox,#engines,h2,.grid,.fgrid{position:relative;z-index:1}'
+ '</style></head><body><div class="lights"></div><div id="snow"></div>'
+ '<div class="logo"><h1>🦊 Ace Fox</h1><p>Поиск, который ты выбираешь сам</p></div>'
  '<div id="searchbox"><input id="q" placeholder="Что ищем?" onkeydown="if(event.key==\'Enter\')doSearch()">'
  '<button id="go" onclick="doSearch()">Найти</button></div>'
  '<div id="engines"><button class="eng sel" id="e-yandex" onclick="pickEngine(\'yandex\')">Яндекс</button>'
@@ -469,6 +489,7 @@ START_HTML = ('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title
  "<button class='eng' id='e-bing' onclick=\"pickEngine('bing')\">Bing</button>"
  "<button class='eng' id='e-ddg' onclick=\"pickEngine('ddg')\">DuckDuckGo</button>"
  "<button class='eng' id='e-mail' onclick=\"pickEngine('mail')\">Mail.ru</button></div>"
+ '<div class="ny">🎄 <b>С Новым годом!</b> Пусть год принесёт больше открытий — и ни одной ошибки на проде.</div>'
  '<h2>ДОМАШНИЕ СТРАНИЦЫ</h2><div class="grid" id="tiles"></div><h2>ФУНКЦИИ ACE FOX</h2><div class="fgrid">'
  "<div class='tile' onclick=\"fn('streams')\"><span class='em'>📺</span>Browstrim</div>"
  "<div class='tile' onclick=\"fn('vk')\"><span class='em'>💬</span>Мессенджер VK</div>"
@@ -482,6 +503,11 @@ START_HTML = ('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title
  "<div class='tile' onclick=\"fn('account')\"><span class='em'>⭐</span>Premium</div>"
  "<div class='tile' onclick=\"fn('settings')\"><span class='em'>⚙</span>Настройки</div>"
  "<div class='tile' onclick=\"fn('extensions')\"><span class='em'>🧩</span>Расширения</div></div><script>"
+ """(function(){var s=document.getElementById('snow');if(!s)return;var fl=['❄','❅','❆','•'];"""
+ """for(var i=0;i<42;i++){var f=document.createElement('i');f.textContent=fl[i%4];"""
+ """f.style.left=(Math.random()*100)+'%';f.style.fontSize=(8+Math.random()*14)+'px';"""
+ """f.style.animationDuration=(6+Math.random()*10)+'s';f.style.animationDelay=(-Math.random()*12)+'s';"""
+ """f.style.opacity=(0.25+Math.random()*0.5);s.appendChild(f)}})();"""
  "var bridge=null,engine='yandex';function pickEngine(e){engine=e;document.querySelectorAll('.eng').forEach("
  "function(b){b.classList.remove('sel')});document.getElementById('e-'+e).classList.add('sel')}"
  "var ENGINES={yandex:'https://yandex.ru/search/?text=',google:'https://www.google.com/search?q=',"
@@ -958,6 +984,11 @@ class StreamsBridge(QObject):
 # ---------- ИКОНКА ----------
 
 def make_ace_fox_icon(size: int = 256) -> QIcon:
+    ico_path = APP_DIR / "fox.ico"
+    if ico_path.exists():
+        icon = QIcon(str(ico_path))
+        if not icon.isNull():
+            return icon
     pix = QPixmap(size, size); pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix); p.setRenderHint(QPainter.RenderHint.Antialiasing); s = size/256.0
     p.setPen(QPen(QColor("#1a3a6b"), 6*s)); p.setBrush(QBrush(QColor("#2b6fd4")))
@@ -1258,12 +1289,88 @@ class ExtensionsDialog(QDialog):
 
 # ---------- БРАУЗЕР ----------
 
+class WindowTitleBar(QWidget):
+    """Своя плашка окна: иконка, название, свернуть/развернуть/закрыть + перетаскивание."""
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.win = window
+        self._drag_offset = None
+        self.setObjectName("titleBar")
+        self.setFixedHeight(38)
+        self.setStyleSheet(
+            "QWidget#titleBar{background:#1b1d23;border-bottom:1px solid #2b2f38;}"
+            "QLabel#titleText{color:#e7eaf0;font-size:12px;font-weight:600;}"
+            "QPushButton#winBtn{background:transparent;border:none;color:#c8cfda;"
+            "font-size:14px;border-radius:6px;}"
+            "QPushButton#winBtn:hover{background:#2a2f38;color:#ffffff;}"
+            "QPushButton#winClose{background:transparent;border:none;color:#c8cfda;"
+            "font-size:14px;border-radius:6px;}"
+            "QPushButton#winClose:hover{background:#c0392b;color:#ffffff;}")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(10, 0, 6, 0)
+        lay.setSpacing(8)
+        icon_label = QLabel()
+        pix = make_ace_fox_icon(64).pixmap(QSize(20, 20))
+        if not pix.isNull():
+            icon_label.setPixmap(pix)
+        icon_label.setFixedSize(20, 20)
+        lay.addWidget(icon_label)
+        title = QLabel("Ace Fox")
+        title.setObjectName("titleText")
+        lay.addWidget(title)
+        lay.addStretch(1)
+        for text, tip, fn, name in (
+            ("—", "Свернуть", self.win.showMinimized, "winBtn"),
+            ("□", "Развернуть", self.toggle_max, "winBtn"),
+            ("✕", "Закрыть", self.win.close, "winClose"),
+        ):
+            btn = QPushButton(text)
+            btn.setObjectName(name)
+            btn.setToolTip(tip)
+            btn.setFixedSize(34, 26)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(fn)
+            lay.addWidget(btn)
+
+    def toggle_max(self):
+        if self.win.isMaximized():
+            self.win.showNormal()
+        else:
+            self.win.showMaximized()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_offset = event.globalPosition().toPoint() - self.win.pos()
+            event.accept()
+
+    def mouseMoveEvent(self, event):
+        if self._drag_offset is not None and (event.buttons() & Qt.MouseButton.LeftButton):
+            if self.win.isMaximized():
+                self.win.showNormal()
+                self._drag_offset = QPointF(self.width() / 2, 19).toPoint()
+            self.win.move(event.globalPosition().toPoint() - self._drag_offset)
+            event.accept()
+
+    def mouseReleaseEvent(self, event):
+        self._drag_offset = None
+        event.accept()
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.toggle_max()
+            event.accept()
+
+
 class Browser(QMainWindow):
     def __init__(self, settings: dict, account):
         super().__init__()
         self.settings = settings; self.account = account
         self.history_entries = load_history()
         self.setWindowTitle("Ace Fox"); self.setWindowIcon(make_ace_fox_icon())
+        self._custom_frame = not settings.get("native_frame", False)
+        if self._custom_frame:
+            self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self.resize(1200, 800)
         geo_hex = settings.get("window", "")
         if geo_hex:
@@ -1276,7 +1383,11 @@ class Browser(QMainWindow):
         self.tabs.setIconSize(QSize(16, 16)); self.tabs.tabCloseRequested.connect(self.close_tab)
         self.tabs.tabBarDoubleClicked.connect(lambda _: self.add_new_tab(self.settings["home_page"]))
         central = QWidget(); cl = QVBoxLayout(central)
-        cl.setContentsMargins(0, 0, 0, 0); cl.setSpacing(0); cl.addWidget(self.tabs)
+        cl.setContentsMargins(0, 0, 0, 0); cl.setSpacing(0)
+        self.title_bar = WindowTitleBar(self)
+        if self._custom_frame:
+            cl.addWidget(self.title_bar)
+        cl.addWidget(self.tabs)
         self.find_bar = QWidget(); self.find_bar.setObjectName("findBar")
         fb = QHBoxLayout(self.find_bar); fb.setContentsMargins(6, 4, 6, 4)
         self.find_edit = QLineEdit(); self.find_edit.setPlaceholderText("Найти на странице… (Enter — далее)")
@@ -1285,7 +1396,8 @@ class Browser(QMainWindow):
         b_close = QPushButton("✕"); b_close.clicked.connect(self.hide_find_bar)
         fb.addWidget(self.find_edit); fb.addWidget(b_next); fb.addWidget(b_close)
         self.find_bar.hide(); cl.addWidget(self.find_bar); self.setCentralWidget(central)
-        nav = QToolBar("Навигация"); nav.setMovable(False); self.addToolBar(nav)
+        nav = QToolBar("Навигация"); nav.setMovable(False)
+        cl.insertWidget(1 if self._custom_frame else 0, nav)
         for key, icon, tip, handler in [
             ("back", "←", "", lambda: self.current_browser().back()),
             ("fwd", "→", "", lambda: self.current_browser().forward()),
@@ -1319,6 +1431,8 @@ class Browser(QMainWindow):
         self.progress = QProgressBar(); self.progress.setFixedHeight(4)
         self.progress.setTextVisible(False); self.progress.setMaximum(100)
         self.statusBar().addPermanentWidget(self.progress); self.progress.hide()
+        if self._custom_frame:
+            self.statusBar().addPermanentWidget(QSizeGrip(self))
         self._build_panels()
         QWebEngineProfile.defaultProfile().downloadRequested.connect(self.on_download_requested)
         sc = [("Ctrl+T", lambda: self.add_new_tab(self.settings["home_page"])),
@@ -1335,11 +1449,7 @@ class Browser(QMainWindow):
             QShortcut(QKeySequence(f"Ctrl+{n}"), self,
                       activated=lambda checked=False, i=n: self.jump_to_tab(i))
         self.closed_tabs = []
-        first_urls = []
-        try: first_urls = json.loads(SESSION_FILE.read_text(encoding="utf-8"))
-        except Exception: pass
-        if not first_urls: first_urls = [self.settings["home_page"]]
-        for u in first_urls[:10]: self.add_new_tab(u)
+        self.add_new_tab(self.settings["home_page"])
         self.tabs.currentChanged.connect(self.sync_url_bar)
         self.statusBar().showMessage("⭐ Premium недоступен — войдите через VK")
 
@@ -1485,6 +1595,22 @@ class Browser(QMainWindow):
 
     def on_load_progress(self, pct: int):
         self.progress.setVisible(0 < pct < 100); self.progress.setValue(pct)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._custom_frame:
+            return
+        try:
+            import ctypes
+            hwnd = int(self.winId())
+            # Windows 11: скругление краёв окна (DWMWCP_ROUND)
+            val = ctypes.c_int(2)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(val), ctypes.sizeof(val))
+            # тёмный заголовок для рамки
+            dark = ctypes.c_int(1)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark), ctypes.sizeof(dark))
+        except Exception:
+            pass
 
     def closeEvent(self, event):
         if self.broadcaster is not None:

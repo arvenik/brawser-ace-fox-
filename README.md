@@ -2,6 +2,14 @@
 
 Самодельный веб-браузер на Python (PyQt6 + QtWebEngine). Написан с нуля.
 
+## Что нового в v1
+
+- Своя плашка окна: иконка, название и кнопки **свернуть / развернуть / закрыть** в правом верхнем углу
+- Скруглённые углы окна (Windows 11) и более мягкие скругления у кнопок, полей и вкладок
+- Новогоднее оформление: снегопад, гирлянда и поздравление на стартовой странице, снег и «С Новым годом» на заставке
+- Новая иконка приложения: лиса в новогоднем колпаке
+- Улучшенный ассистент Adept: база знаний расширена до 37 тем, понимание опечаток, контекст диалога, ответы на вопросы «что такое / объясни / расскажи про»
+
 ## Возможности
 
 - Вкладки и адресная строка на основе Chromium (QtWebEngine)
@@ -13,11 +21,6 @@
 - Голосовой ввод (`speech.wav` — генерируется на лету)
 - Встроенные страницы: стартовая (`start.html`), облако (`cloud.html`), плеер (`music.html`), стрим (`browstrim.html` через локальный HTTP-сервер на портах 8050–8059)
 
-## Скачать
-
-- **Готовый `.exe` (Windows):** [Скачать Ace Fox.exe](https://github.com/arvenik/brawser-ace-fox-/releases/download/1.3/Ace.Fox.exe) · [все релизы](https://github.com/arvenik/brawser-ace-fox-/releases/latest)
-- **Исходники (ZIP):** [main.zip](https://github.com/arvenik/brawser-ace-fox-/archive/refs/heads/main.zip)
-
 ## Установка и запуск из исходников
 
 ```bash
@@ -25,11 +28,17 @@ pip install PyQt6 PyQt6-WebEngine
 python browser.py
 ```
 
+Запуск без консольного окна (Windows):
+
+```powershell
+pythonw browser.py
+```
+
 ## Сборка в .exe
 
 ```bash
 pip install pyinstaller
-pyinstaller "Ace Fox.spec"
+python -m PyInstaller "Ace Fox.spec"
 ```
 
 Готовый файл появится в `dist/`.
@@ -40,6 +49,7 @@ pyinstaller "Ace Fox.spec"
 |------|------------|
 | `browser.py` | Основной код браузера |
 | `Ace Fox.spec` | Конфиг PyInstaller |
+| `fox.ico`, `fox_ny.png` | Иконка приложения |
 | `start.html`, `splash.html`, `cloud.html`, `music.html`, `browstrim.html` | Встроенные страницы |
 | `extensions/`, `userscripts/` | Расширения и пользовательские скрипты |
 | `music/` | Музыка для встроенного плеера |
@@ -48,3 +58,5 @@ pyinstaller "Ace Fox.spec"
 ## Данные
 
 Файлы `account.json`, `session.json`, `history.json`, `settings.json` и `speech.wav` — рабочие данные приложения, они тоже лежат в репозитории.
+
+`settings.json` → `"native_frame": true` возвращает стандартную системную рамку окна.
