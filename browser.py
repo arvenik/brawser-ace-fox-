@@ -26,10 +26,26 @@ except ImportError:
 
 # ---------- ФАЙЛЫ И НАСТРОЙКИ ----------
 
-if getattr(sys, "frozen", False):   # запущено как .exe — храним всё рядом с exe-файлом
-    APP_DIR = Path(sys.executable).parent
-else:
-    APP_DIR = Path(__file__).parent
+if getattr(sys, "frozen", False):   # .exe: данные в %APPDATA%\Ace Fox, ресурсы рядом с exe
+    RES_DIR = Path(sys.executable).parent
+    APP_DIR = Path(os.environ.get("APPDATA") or Path.home()) / "Ace Fox"
+else:                               # запуск из исходников — всё рядом с browser.py
+    RES_DIR = Path(__file__).parent
+    APP_DIR = RES_DIR
+APP_DIR.mkdir(parents=True, exist_ok=True)
+
+if RES_DIR != APP_DIR and not (APP_DIR / "settings.json").exists() and (RES_DIR / "settings.json").exists():
+    for _name in ("settings.json", "account.json", "history.json", "adept_memory.json", "session.json"):
+        _src = RES_DIR / _name
+        if _src.exists():
+            try: shutil.copy2(_src, APP_DIR / _name)
+            except OSError: pass
+    for _name in ("music", "cloud", "userscripts", "extensions"):
+        _src = RES_DIR / _name
+        if _src.is_dir():
+            try: shutil.copytree(_src, APP_DIR / _name, dirs_exist_ok=True)
+            except OSError: pass
+
 SETTINGS_FILE = APP_DIR / "settings.json"; ACCOUNT_FILE = APP_DIR / "account.json"
 VOICE_FILE = APP_DIR / "speech.wav"; HISTORY_FILE = APP_DIR / "history.json"
 MUSIC_DIR = APP_DIR / "music"; MUSIC_HTML_FILE = APP_DIR / "music.html"
@@ -984,7 +1000,7 @@ class StreamsBridge(QObject):
 # ---------- ИКОНКА ----------
 
 def make_ace_fox_icon(size: int = 256) -> QIcon:
-    ico_path = APP_DIR / "fox.ico"
+    ico_path = RES_DIR / "fox.ico"
     if ico_path.exists():
         icon = QIcon(str(ico_path))
         if not icon.isNull():
@@ -1811,7 +1827,7 @@ class Browser(QMainWindow):
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK_STYLE if self.settings["dark_theme"] else "")
 
-APP_VERSION = "1.1"
+APP_VERSION = "1.1o"
 
 def show_welcome():
     msg = QMessageBox()
