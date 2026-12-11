@@ -1811,7 +1811,7 @@ class Browser(QMainWindow):
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK_STYLE if self.settings["dark_theme"] else "")
 
-APP_VERSION = "1"
+APP_VERSION = "1.1"
 
 def show_welcome():
     msg = QMessageBox()
@@ -1819,7 +1819,9 @@ def show_welcome():
     msg.setText(f"🦊 Добро пожаловать в Ace Fox v{APP_VERSION}!")
     msg.setInformativeText(
         "Что нового:\n"
-        "  • Приветственное меню\n"
+        "  • Новогоднее оформление: снег, гирлянда, поздравление\n"
+        "  • Скруглённые углы и новая плашка окна\n"
+        "  • Улучшенный Adept\n"
         "  • Все панели и функции на месте\n\n"
         "Приятного пользования!"
     )
