@@ -7,11 +7,12 @@ from PyQt6.QtCore import (Qt, QUrl, QSize, QTimer, QObject, pyqtSignal, pyqtSlot
                           QRectF, QPointF, QByteArray, QBuffer, QIODevice, QEvent,
                           QPropertyAnimation, QEasingCurve)
 from PyQt6.QtGui import (QIcon, QPixmap, QPainter, QColor, QPen, QBrush,
-                         QPolygonF, QPainterPath, QFont, QShortcut, QKeySequence)
+                         QPolygonF, QPainterPath, QFont, QShortcut, QKeySequence,
+                         QDesktopServices, QAction)
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QToolBar, QLineEdit, QTabWidget,
     QPushButton, QDockWidget, QLabel, QDialog, QVBoxLayout, QWidget, QHBoxLayout,
     QCheckBox, QFileDialog, QListWidget, QListWidgetItem, QPlainTextEdit,
-    QMessageBox, QProgressBar, QSizeGrip, QAbstractButton)
+    QMessageBox, QProgressBar, QSizeGrip, QAbstractButton, QSystemTrayIcon, QMenu)
 from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWebEngineCore import (QWebEngineProfile, QWebEngineUrlRequestInterceptor,
@@ -58,7 +59,7 @@ STREAM_PORT_RANGE = range(8050, 8060)
 
 DEFAULT_SETTINGS = {"dark_theme": False, "adblock": True, "userscripts": True,
     "voice": True, "history": True, "home_page": "start", "scripts": {},
-    "bookmarks": [], "playlist": []}
+    "bookmarks": [], "playlist": [], "tray": True}
 
 def load_settings() -> dict:
     out = dict(DEFAULT_SETTINGS)
@@ -1000,11 +1001,17 @@ class StreamsBridge(QObject):
 # ---------- ИКОНКА ----------
 
 def make_ace_fox_icon(size: int = 256) -> QIcon:
-    ico_path = RES_DIR / "fox.ico"
-    if ico_path.exists():
-        icon = QIcon(str(ico_path))
-        if not icon.isNull():
-            return icon
+    dirs = [RES_DIR]
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        dirs.append(Path(meipass))
+    for folder in dirs:
+        for name in ("fox.ico",):
+            ico_path = folder / name
+            if ico_path.exists():
+                icon = QIcon(str(ico_path))
+                if not icon.isNull():
+                    return icon
     pix = QPixmap(size, size); pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix); p.setRenderHint(QPainter.RenderHint.Antialiasing); s = size/256.0
     p.setPen(QPen(QColor("#1a3a6b"), 6*s)); p.setBrush(QBrush(QColor("#2b6fd4")))
@@ -1204,7 +1211,9 @@ class SettingsDialog(QDialog):
         self.cb_voice = QCheckBox("Голос ассистента Adept"); self.cb_voice.setChecked(s["voice"])
         self.cb_history = QCheckBox("Сохранять историю посещений")
         self.cb_history.setChecked(s.get("history", True))
-        for cb in (self.cb_dark, self.cb_adblock, self.cb_scripts, self.cb_voice, self.cb_history):
+        self.cb_tray = QCheckBox("Сворачивать в трей при закрытии")
+        self.cb_tray.setChecked(s.get("tray", True))
+        for cb in (self.cb_dark, self.cb_adblock, self.cb_scripts, self.cb_voice, self.cb_history, self.cb_tray):
             layout.addWidget(cb)
         layout.addWidget(QLabel("Домашняя страница (start = стартовая страница Ace Fox):"))
         self.home_edit = QLineEdit(s["home_page"]); layout.addWidget(self.home_edit)
@@ -1214,10 +1223,11 @@ class SettingsDialog(QDialog):
         s = self.browser.settings
         s["dark_theme"] = self.cb_dark.isChecked(); s["adblock"] = self.cb_adblock.isChecked()
         s["userscripts"] = self.cb_scripts.isChecked(); s["voice"] = self.cb_voice.isChecked()
-        s["history"] = self.cb_history.isChecked()
+        s["history"] = self.cb_history.isChecked(); s["tray"] = self.cb_tray.isChecked()
         s["home_page"] = self.home_edit.text().strip() or "start"
         save_settings(s)
         self.browser.blocker.enabled = s["adblock"]; self.browser.adept.voice_on = s["voice"]
+        self.browser.tray_set_enabled(s["tray"])
         self.browser.apply_theme(); self.accept()
 
 # ---------- РАСШИРЕНИЯ ----------
@@ -1384,6 +1394,8 @@ class Browser(QMainWindow):
         self.settings = settings; self.account = account
         self.history_entries = load_history()
         self.setWindowTitle("Ace Fox"); self.setWindowIcon(make_ace_fox_icon())
+        self._really_quit = False; self.tray = None
+        self._setup_tray()
         self._custom_frame = not settings.get("native_frame", False)
         if self._custom_frame:
             self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
@@ -1628,7 +1640,68 @@ class Browser(QMainWindow):
         except Exception:
             pass
 
+    # ----- СИСТЕМНЫЙ ТРЕЙ -----
+
+    def _setup_tray(self):
+        if not self.settings.get("tray", True) or self.tray is not None:
+            return
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        self.tray = QSystemTrayIcon(make_ace_fox_icon(), self)
+        self.tray.setToolTip(f"Ace Fox v{APP_VERSION}")
+        menu = QMenu()
+        act_open = QAction("Открыть Ace Fox", self)
+        act_open.triggered.connect(self.show_from_tray)
+        act_new = QAction("Новая вкладка", self)
+        act_new.triggered.connect(self._tray_new_tab)
+        act_quit = QAction("Выход", self)
+        act_quit.triggered.connect(self.quit_app)
+        menu.addAction(act_open); menu.addAction(act_new)
+        menu.addSeparator(); menu.addAction(act_quit)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self._on_tray_activated)
+        self.tray.show()
+
+    def tray_set_enabled(self, on: bool):
+        if on:
+            self._setup_tray()
+        elif self.tray is not None:
+            self.tray.hide(); self.tray.deleteLater(); self.tray = None
+
+    def _on_tray_activated(self, reason):
+        if reason in (QSystemTrayIcon.ActivationReason.Trigger,
+                      QSystemTrayIcon.ActivationReason.DoubleClick):
+            self.show_from_tray()
+
+    def _tray_new_tab(self):
+        self.show_from_tray()
+        self.add_new_tab(self.settings["home_page"])
+
+    def show_from_tray(self):
+        self.showNormal(); self.raise_(); self.activateWindow()
+
+    def quit_app(self):
+        self._really_quit = True
+        if self.tray is not None:
+            self.tray.hide()
+        self.close()
+
+    def hide_to_tray(self) -> bool:
+        if not self.settings.get("tray", True) or self.tray is None or self._really_quit:
+            return False
+        self.hide()
+        if not getattr(self, "_tray_hint_shown", False):
+            self._tray_hint_shown = True
+            self.tray.showMessage(
+                "Ace Fox остаётся в трее",
+                "Двойной клик по значку — открыть, правый клик — меню, «Выход» — закрыть.",
+                QSystemTrayIcon.MessageIcon.Information, 4000)
+        return True
+
     def closeEvent(self, event):
+        if self.hide_to_tray():
+            event.ignore()
+            return
         if self.broadcaster is not None:
             self.broadcaster.stop(); self.broadcaster = None
         urls = [self.tabs.widget(i).url().toString() for i in range(self.tabs.count())]
@@ -1827,7 +1900,64 @@ class Browser(QMainWindow):
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK_STYLE if self.settings["dark_theme"] else "")
 
-APP_VERSION = "1.1o"
+APP_VERSION = "1.1p"
+
+UPDATE_API = "https://api.github.com/repos/arvenik/brawser-ace-fox-/releases/latest"
+RELEASES_URL = "https://github.com/arvenik/brawser-ace-fox-/releases/latest"
+
+def version_key(v: str):
+    v = (v or "").strip().lstrip("vV")
+    m = re.match(r"^(\d+(?:\.\d+)*)(.*)$", v)
+    if not m:
+        return ((0,), v.lower())
+    return (tuple(int(x) for x in m.group(1).split(".")), m.group(2).strip().lower())
+
+class UpdateChecker(QObject):
+    found = pyqtSignal(str, str)
+
+    def start(self):
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        try:
+            req = urllib.request.Request(UPDATE_API, headers={
+                "User-Agent": "AceFox", "Accept": "application/vnd.github+json"})
+            with urllib.request.urlopen(req, timeout=7) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            tag = str(data.get("tag_name") or "")
+            if not tag:
+                return
+            if version_key(tag) > version_key(APP_VERSION):
+                self.found.emit(tag.lstrip("vV").strip(), data.get("html_url") or RELEASES_URL)
+        except Exception:
+            return
+
+def check_updates(parent):
+    checker = UpdateChecker(parent)
+
+    def show(latest: str, url: str):
+        if parent.settings.get("skip_update") == latest:
+            return
+        msg = QMessageBox(parent)
+        msg.setWindowTitle("Доступно обновление Ace Fox")
+        msg.setIcon(QMessageBox.Icon.Information)
+        msg.setText(f"У вас Ace Fox v{APP_VERSION}, а уже вышла версия v{latest}.")
+        msg.setInformativeText("Откройте последний релиз, скачайте установщик и обновитесь.")
+        dl = msg.addButton("Скачать установщик", QMessageBox.ButtonRole.AcceptRole)
+        later = msg.addButton("Позже", QMessageBox.ButtonRole.RejectRole)
+        never = msg.addButton("Не напоминать", QMessageBox.ButtonRole.DestructiveRole)
+        msg.setDefaultButton(dl)
+        msg.exec()
+        if msg.clickedButton() is dl:
+            QDesktopServices.openUrl(QUrl(RELEASES_URL))
+        elif msg.clickedButton() is never:
+            parent.settings["skip_update"] = latest
+            try: save_settings(parent.settings)
+            except Exception: pass
+
+    checker.found.connect(show)
+    checker.start()
+    parent._update_checker = checker
 
 def show_welcome():
     msg = QMessageBox()
@@ -1854,6 +1984,7 @@ if __name__ == "__main__":
     app.setWindowIcon(make_ace_fox_icon())
     write_splash_page()
     window = Browser(settings, load_account())
+    QTimer.singleShot(2500, lambda: check_updates(window))
     show_welcome()
     window.apply_theme(); window.refresh_account_status()
     splash = SplashWindow()
