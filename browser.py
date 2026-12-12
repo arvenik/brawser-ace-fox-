@@ -454,7 +454,7 @@ class SplashWindow(QWidget):
         layout.addWidget(self.view); self.view.loadFinished.connect(self.on_loaded)
 
     def on_loaded(self, ok: bool):
-        QTimer.singleShot(2600, self.fade_out)
+        QTimer.singleShot(1400, self.fade_out)
 
     def fade_out(self):
         self.revealing.emit()
@@ -1006,7 +1006,7 @@ def make_ace_fox_icon(size: int = 256) -> QIcon:
     if meipass:
         dirs.append(Path(meipass))
     for folder in dirs:
-        for name in ("fox.ico",):
+        for name in ("fox_ny.ico", "fox.ico", "fox_ny.png"):
             ico_path = folder / name
             if ico_path.exists():
                 icon = QIcon(str(ico_path))
@@ -1900,7 +1900,7 @@ class Browser(QMainWindow):
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK_STYLE if self.settings["dark_theme"] else "")
 
-APP_VERSION = "1.1p"
+APP_VERSION = "1.1m"
 
 UPDATE_API = "https://api.github.com/repos/arvenik/brawser-ace-fox-/releases/latest"
 RELEASES_URL = "https://github.com/arvenik/brawser-ace-fox-/releases/latest"

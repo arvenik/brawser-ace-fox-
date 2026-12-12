@@ -2,7 +2,7 @@
 ; Сборка: ISCC.exe installer.iss
 
 #define MyAppName "Ace Fox"
-#define MyAppVersion "1.1p"
+#define MyAppVersion "1.1m"
 #define MyAppPublisher "arvenik"
 #define MyAppExeName "Ace Fox.exe"
 
@@ -21,7 +21,7 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=dist_installer
 OutputBaseFilename=AceFox-Setup-{#MyAppVersion}
-SetupIconFile=C:\Users\User\Desktop\nokia\fox.ico
+SetupIconFile=fox_ny.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max
 SolidCompression=yes
@@ -41,7 +41,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "C:\\Users\\User\\Desktop\\nokia\\dist\\Ace Fox.exe"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist_onedir\{#MyAppName}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
