@@ -1,4 +1,4 @@
-import sys, os, json, re, ast, random, shutil, zipfile, datetime, math, struct, wave, time, threading, subprocess
+import sys, os, json, re, ast, random, shutil, zipfile, tempfile, datetime, math, struct, wave, time, threading, subprocess
 import urllib.request, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -8,11 +8,12 @@ from PyQt6.QtCore import (Qt, QUrl, QSize, QTimer, QObject, pyqtSignal, pyqtSlot
                           QPropertyAnimation, QEasingCurve)
 from PyQt6.QtGui import (QIcon, QPixmap, QPainter, QColor, QPen, QBrush,
                          QPolygonF, QPainterPath, QFont, QShortcut, QKeySequence,
-                         QDesktopServices, QAction)
+                         QDesktopServices, QAction, QCursor, QRadialGradient)
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QToolBar, QLineEdit, QTabWidget,
     QPushButton, QDockWidget, QLabel, QDialog, QVBoxLayout, QWidget, QHBoxLayout,
     QCheckBox, QFileDialog, QListWidget, QListWidgetItem, QPlainTextEdit,
-    QMessageBox, QProgressBar, QSizeGrip, QAbstractButton, QSystemTrayIcon, QMenu)
+    QMessageBox, QProgressBar, QSizeGrip, QAbstractButton, QSystemTrayIcon, QMenu,
+    QProgressDialog)
 from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWebEngineCore import (QWebEngineProfile, QWebEngineUrlRequestInterceptor,
@@ -497,7 +498,8 @@ START_HTML = ('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title
  'box-shadow:0 10px 30px -18px rgba(255,122,26,.9)}'
  '.ny b{color:#ffcf3b}'
  '.logo h1,.logo p,#searchbox,#engines,h2,.grid,.fgrid{position:relative;z-index:1}'
- '</style></head><body><div class="lights"></div><div id="snow"></div>'
+  '.logo h1{position:relative}.logo h1::after{content:'';position:absolute;left:-4px;right:-4px;top:-2px;height:58%;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.92) 0%,rgba(232,244,255,.55) 45%,rgba(232,244,255,0) 100%);border-radius:14px;mix-blend-mode:screen;opacity:.85}h2{position:relative}h2::after{content:'';position:absolute;left:0;right:0;top:-5px;height:9px;pointer-events:none;border-radius:9px 9px 60% 60%/10px 10px 100% 100%;background:linear-gradient(180deg,#fff 0%,#e8f4ff 55%,rgba(232,244,255,0) 100%);box-shadow:0 2px 7px rgba(232,244,255,.35)}.tile{position:relative}.tile::before{content:'';position:absolute;left:-1px;right:-1px;top:-6px;height:11px;pointer-events:none;border-radius:11px 11px 55% 55%/12px 12px 100% 100%;background:linear-gradient(180deg,#fff 0%,#edf7ff 58%,rgba(237,247,255,0) 100%);box-shadow:0 3px 8px rgba(232,244,255,.3);opacity:.95}.ny{position:relative}.ny::before{content:'';position:absolute;left:-3px;right:-3px;top:-6px;height:10px;pointer-events:none;border-radius:10px 10px 60% 60%/12px 12px 100% 100%;background:linear-gradient(180deg,#fff 0%,#eaf6ff 60%,rgba(234,246,255,0) 100%);opacity:.9}.cat{position:fixed;right:26px;bottom:20px;z-index:3;pointer-events:none;display:flex;align-items:flex-end;gap:2px;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}.cat svg{display:block;animation:breathe 3.6s ease-in-out infinite;transform-origin:50% 90%}@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}.zzz{position:relative;bottom:26px;font-size:13px;color:#dfe9f5;opacity:.75;letter-spacing:2px;animation:zzz 3.2s ease-in-out infinite}@keyframes zzz{0%{transform:translateY(0);opacity:.15}40%{opacity:.8}100%{transform:translateY(-14px);opacity:0}}'
+'</style></head><body><div class="lights"></div><div id="snow"></div>'
  '<div class="logo"><h1>🦊 Ace Fox</h1><p>Поиск, который ты выбираешь сам</p></div>'
  '<div id="searchbox"><input id="q" placeholder="Что ищем?" onkeydown="if(event.key==\'Enter\')doSearch()">'
  '<button id="go" onclick="doSearch()">Найти</button></div>'
@@ -538,7 +540,7 @@ START_HTML = ('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title
  "document.getElementById('tiles').innerHTML=all.map(function(t){return '<div class=\"tile\" onclick=\"openSite(\\''+"
  "t[2].replace(/'/g,'\\\\\\\\')+'\\')\"><span class=\"em\">'+t[0]+'</span>'+t[1]+'</div>'}).join('')}"
  "new QWebChannel(qt.webChannelTransport,function(ch){bridge=ch.objects.startBridge;"
- "bridge.get_bookmarks().then(function(j){renderTiles(JSON.parse(j))})});</script></body></html>")
+ "bridge.get_bookmarks().then(function(j){renderTiles(JSON.parse(j))})});</script><div class='cat' title='Котик спит'><svg width='132' height='84' viewBox='0 0 132 84' fill='none'><defs><linearGradient id='fur' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#f6b26b'/><stop offset='1' stop-color='#d98a3e'/></linearGradient><linearGradient id='snowg' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#ffffff'/><stop offset='1' stop-color='#dff0ff' stop-opacity='0.1'/></linearGradient></defs><ellipse cx='70' cy='62' rx='48' ry='17' fill='url(#fur)'/><ellipse cx='70' cy='62' rx='48' ry='17' fill='none' stroke='#b9742f' stroke-width='1.2' opacity='0.55'/><path d='M104 62c12 0 20-6 22-14' stroke='#d98a3e' stroke-width='9' stroke-linecap='round' fill='none'/><circle cx='38' cy='58' r='21' fill='url(#fur)'/><path d='M24 44l-3-12 12 6z' fill='#d98a3e' stroke='#b9742f' stroke-width='1' stroke-linejoin='round'/><path d='M50 42l4-12-12 5z' fill='#d98a3e' stroke='#b9742f' stroke-width='1' stroke-linejoin='round'/><path d='M28 58c3 2 6 2 9 0' stroke='#5b3a1e' stroke-width='1.8' stroke-linecap='round' fill='none'/><path d='M42 58c3 2 6 2 9 0' stroke='#5b3a1e' stroke-width='1.8' stroke-linecap='round' fill='none'/><path d='M38 64l2 2 2-2' stroke='#b9742f' stroke-width='1.6' stroke-linecap='round' fill='none'/><path d='M70 44c14 0 30 6 34 14' stroke='#d98a3e' stroke-width='10' stroke-linecap='round' fill='none'/><ellipse cx='70' cy='46' rx='34' ry='6' fill='url(#snowg)' opacity='0.9'/><ellipse cx='38' cy='38' rx='19' ry='4' fill='url(#snowg)' opacity='0.8'/></svg><span class='zzz'>z z z</span></div></body></html>")
 
 def write_start_page():
     START_HTML_FILE.write_text(START_HTML, encoding="utf-8")
@@ -1900,7 +1902,7 @@ class Browser(QMainWindow):
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK_STYLE if self.settings["dark_theme"] else "")
 
-APP_VERSION = "1.1m"
+APP_VERSION = "1.2"
 
 UPDATE_API = "https://api.github.com/repos/arvenik/brawser-ace-fox-/releases/latest"
 RELEASES_URL = "https://github.com/arvenik/brawser-ace-fox-/releases/latest"
@@ -1913,7 +1915,7 @@ def version_key(v: str):
     return (tuple(int(x) for x in m.group(1).split(".")), m.group(2).strip().lower())
 
 class UpdateChecker(QObject):
-    found = pyqtSignal(str, str)
+    found = pyqtSignal(str, str, str)
 
     def start(self):
         threading.Thread(target=self._run, daemon=True).start()
@@ -1928,29 +1930,112 @@ class UpdateChecker(QObject):
             if not tag:
                 return
             if version_key(tag) > version_key(APP_VERSION):
-                self.found.emit(tag.lstrip("vV").strip(), data.get("html_url") or RELEASES_URL)
+                zip_url = ""
+                for asset in (data.get("assets") or []):
+                    if str(asset.get("name") or "").lower().endswith(".zip"):
+                        zip_url = asset.get("browser_download_url") or ""
+                        break
+                self.found.emit(tag.lstrip("vV").strip(),
+                                data.get("html_url") or RELEASES_URL, zip_url)
         except Exception:
             return
+
+def install_update_zip(zip_url: str, parent) -> bool:
+    """Скачивает архив новой версии и подменяет файлы приложения, без установщика."""
+    if not getattr(sys, "frozen", False):
+        QMessageBox.information(parent, "Обновление",
+                                "Замена файлов работает в установленной версии Ace Fox.")
+        return False
+    app_dir = Path(sys.executable).parent
+    work = Path(tempfile.gettempdir()) / "acefox_update"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True, exist_ok=True)
+    zip_path = work / "update.zip"
+
+    prog = QProgressDialog("Скачивание обновления…", "Отмена", 0, 100, parent)
+    prog.setWindowTitle("Обновление Ace Fox")
+    prog.setWindowModality(Qt.WindowModality.ApplicationModal)
+    prog.setMinimumDuration(0)
+    prog.show()
+    cancelled = {"value": False}
+
+    def hook(blocks, block_size, total):
+        if total > 0:
+            prog.setValue(min(100, int(blocks * block_size * 100 / total)))
+        QApplication.processEvents()
+        if prog.wasCanceled():
+            cancelled["value"] = True
+            raise RuntimeError("cancelled")
+
+    try:
+        urllib.request.urlretrieve(zip_url, zip_path, hook)
+    except Exception:
+        prog.close()
+        if not cancelled["value"]:
+            QMessageBox.warning(parent, "Обновление",
+                                "Не удалось скачать обновление. Проверьте интернет и повторите.")
+        return False
+    prog.setValue(100)
+    prog.close()
+
+    try:
+        with zipfile.ZipFile(zip_path) as archive:
+            archive.extractall(work / "files")
+    except Exception:
+        QMessageBox.warning(parent, "Обновление", "Архив обновления повреждён.")
+        return False
+
+    root = work / "files"
+    inner = list(root.iterdir())
+    if len(inner) == 1 and inner[0].is_dir():
+        root = inner[0]
+
+    script = work / "update.cmd"
+    pid = os.getpid()
+    exe = app_dir / "Ace Fox.exe"
+    script.write_text(
+        "@echo off\r\n"
+        ":wait\r\n"
+        f'tasklist /FI "PID eq {pid}" | find "{pid}" >nul\r\n'
+        "if not errorlevel 1 (\r\n"
+        "  timeout /t 1 /nobreak >nul\r\n"
+        "  goto wait\r\n"
+        ")\r\n"
+        f'robocopy "{root}" "{app_dir}" /E /NFL /NDL /NJH /NJS /NP /R:3 /W:1\r\n'
+        f'start "" "{exe}"\r\n'
+        'del "%~f0"\r\n',
+        encoding="utf-8")
+    subprocess.Popen(["cmd", "/c", str(script)],
+                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return True
 
 def check_updates(parent):
     checker = UpdateChecker(parent)
 
-    def show(latest: str, url: str):
+    def show(latest: str, url: str, zip_url: str):
         if parent.settings.get("skip_update") == latest:
             return
         msg = QMessageBox(parent)
         msg.setWindowTitle("Доступно обновление Ace Fox")
         msg.setIcon(QMessageBox.Icon.Information)
         msg.setText(f"У вас Ace Fox v{APP_VERSION}, а уже вышла версия v{latest}.")
-        msg.setInformativeText("Откройте последний релиз, скачайте установщик и обновитесь.")
-        dl = msg.addButton("Скачать установщик", QMessageBox.ButtonRole.AcceptRole)
-        later = msg.addButton("Позже", QMessageBox.ButtonRole.RejectRole)
+        msg.setInformativeText(
+            "Можно обновиться на месте: файлы браузера заменятся на новые, "
+            "скачивать установщик не нужно." if zip_url else
+            "Откройте страницу релиза и скачайте установщик новой версии.")
+        update_btn = msg.addButton("Обновить сейчас", QMessageBox.ButtonRole.AcceptRole) if zip_url else None
+        page_btn = msg.addButton("Страница релиза", QMessageBox.ButtonRole.ActionRole)
+        msg.addButton("Позже", QMessageBox.ButtonRole.RejectRole)
         never = msg.addButton("Не напоминать", QMessageBox.ButtonRole.DestructiveRole)
-        msg.setDefaultButton(dl)
+        msg.setDefaultButton(update_btn or page_btn)
         msg.exec()
-        if msg.clickedButton() is dl:
-            QDesktopServices.openUrl(QUrl(RELEASES_URL))
-        elif msg.clickedButton() is never:
+        clicked = msg.clickedButton()
+        if update_btn is not None and clicked is update_btn:
+            if install_update_zip(zip_url, parent):
+                QApplication.quit()
+        elif clicked is page_btn:
+            QDesktopServices.openUrl(QUrl(url or RELEASES_URL))
+        elif clicked is never:
             parent.settings["skip_update"] = latest
             try: save_settings(parent.settings)
             except Exception: pass

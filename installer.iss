@@ -2,7 +2,7 @@
 ; Сборка: ISCC.exe installer.iss
 
 #define MyAppName "Ace Fox"
-#define MyAppVersion "1.1m"
+#define MyAppVersion "1.2"
 #define MyAppPublisher "arvenik"
 #define MyAppExeName "Ace Fox.exe"
 
