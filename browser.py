@@ -60,7 +60,9 @@ STREAM_PORT_RANGE = range(8050, 8060)
 
 DEFAULT_SETTINGS = {"dark_theme": False, "adblock": True, "userscripts": True,
     "voice": True, "history": True, "home_page": "start", "scripts": {},
-    "bookmarks": [], "playlist": [], "tray": True}
+    "bookmarks": [], "playlist": [], "tray": True,
+    "ai_provider": "qwen", "qwen_api_key": "", "qwen_model": "qwen-plus",
+    "qwen_base": "https://dashscope.aliyuncs.com/compatible-mode/v1"}
 
 def load_settings() -> dict:
     out = dict(DEFAULT_SETTINGS)
@@ -400,20 +402,67 @@ def think(text: str):
     return B.pick(["Интересно. Расскажи ещё — я запомню контекст.",
                    f"Понял: «{raw.strip()[:50]}». Развивай мысль — или спроси, что я умею."]), ""
 
+ADEPT_SYSTEM_PROMPT = (
+    "Ты — Adept, встроенный ИИ-ассистент браузера Ace Fox (версия {version}). "
+    "Ты живёшь прямо внутри браузера: твоя панель открывается кнопкой 🤖 на панели инструментов. "
+    "Ты знаешь все возможности Ace Fox: вкладки и закладки, история, встроенный ВК-мессенджер, "
+    "музыка, облако, стримы Browstrim, мини-игра «Шахта», настройки, тёмная тема и автообновление. "
+    "Сейчас пользователь на странице: {page}. "
+    "Отвечай по-русски, коротко и по делу, дружелюбно и без выдуманных фактов. "
+    "Если уместно — подскажи, как сделать это в Ace Fox."
+)
+
+
 class AdeptClient(QObject):
     done = pyqtSignal(str, str, str)
 
-    def __init__(self):
+    def __init__(self, settings=None):
         super().__init__(); self.voice_on = True
+        self.settings = settings or {}
+        self.page = ""
 
-    def ask(self, prompt: str):
+    def update_settings(self, settings):
+        self.settings = settings
+
+    def ask(self, prompt: str, page: str = ""):
+        self.page = page or ""
         threading.Thread(target=self._run, args=(prompt,), daemon=True).start()
 
     def _run(self, prompt: str):
-        reply, url = think(prompt)
+        reply, url = "", ""
+        if (self.settings.get("qwen_api_key") or "").strip():
+            try:
+                reply = self._ask_qwen(prompt)
+            except Exception:
+                reply = ""
+        if not reply:
+            reply, url = think(prompt)
         try: wav = speak_to_file(reply) if self.voice_on else ""
         except Exception: wav = ""
         self.done.emit(reply, wav, url)
+
+    def _ask_qwen(self, prompt: str) -> str:
+        base = (self.settings.get("qwen_base") or
+                "https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/")
+        model = self.settings.get("qwen_model") or "qwen-plus"
+        system = ADEPT_SYSTEM_PROMPT.format(
+            version=APP_VERSION, page=self.page or "стартовая страница")
+        payload = json.dumps({
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0.6,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            base + "/chat/completions", data=payload,
+            headers={"Content-Type": "application/json",
+                     "Authorization": "Bearer " + self.settings.get("qwen_api_key", "").strip()})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return (data.get("choices") or [{}])[0].get("message", {}).get("content", "").strip()
+
 
 # ---------- ЗАСТАВКА ----------
 
@@ -1204,7 +1253,7 @@ class AccountDialog(QDialog):
 class SettingsDialog(QDialog):
     def __init__(self, browser):
         super().__init__(browser); self.browser = browser
-        self.setWindowTitle("Настройки Ace Fox"); self.resize(420, 320)
+        self.setWindowTitle("Настройки Ace Fox"); self.resize(460, 470)
         s = browser.settings; layout = QVBoxLayout(self)
         self.cb_dark = QCheckBox("Тёмная тема браузера"); self.cb_dark.setChecked(s["dark_theme"])
         self.cb_adblock = QCheckBox("Блокировщик рекламы"); self.cb_adblock.setChecked(s["adblock"])
@@ -1219,6 +1268,14 @@ class SettingsDialog(QDialog):
             layout.addWidget(cb)
         layout.addWidget(QLabel("Домашняя страница (start = стартовая страница Ace Fox):"))
         self.home_edit = QLineEdit(s["home_page"]); layout.addWidget(self.home_edit)
+        layout.addWidget(QLabel("Adept · ключ Qwen (DashScope API):"))
+        self.qwen_key = QLineEdit(s.get("qwen_api_key", ""))
+        self.qwen_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.qwen_key.setPlaceholderText("sk-…")
+        layout.addWidget(self.qwen_key)
+        layout.addWidget(QLabel("Adept · модель Qwen:"))
+        self.qwen_model = QLineEdit(s.get("qwen_model", "qwen-plus") or "qwen-plus")
+        layout.addWidget(self.qwen_model)
         btn = QPushButton("Сохранить"); btn.clicked.connect(self.save); layout.addWidget(btn)
 
     def save(self):
@@ -1227,8 +1284,11 @@ class SettingsDialog(QDialog):
         s["userscripts"] = self.cb_scripts.isChecked(); s["voice"] = self.cb_voice.isChecked()
         s["history"] = self.cb_history.isChecked(); s["tray"] = self.cb_tray.isChecked()
         s["home_page"] = self.home_edit.text().strip() or "start"
+        s["qwen_api_key"] = self.qwen_key.text().strip()
+        s["qwen_model"] = self.qwen_model.text().strip() or "qwen-plus"
         save_settings(s)
         self.browser.blocker.enabled = s["adblock"]; self.browser.adept.voice_on = s["voice"]
+        self.browser.adept.update_settings(s)
         self.browser.tray_set_enabled(s["tray"])
         self.browser.apply_theme(); self.accept()
 
@@ -1498,7 +1558,7 @@ class Browser(QMainWindow):
         al.addWidget(self.adept_output); al.addWidget(self.adept_input); al.addWidget(b)
         self.adept_panel.setWidget(w)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.adept_panel); self.adept_panel.hide()
-        self.adept = AdeptClient(); self.adept.voice_on = self.settings["voice"]
+        self.adept = AdeptClient(self.settings); self.adept.voice_on = self.settings["voice"]
         self.adept.done.connect(self.show_adept_answer)
         self.player = QMediaPlayer(); self.audio_out = QAudioOutput()
         self.player.setAudioOutput(self.audio_out); self.audio_out.setVolume(0.9)
@@ -1828,7 +1888,10 @@ class Browser(QMainWindow):
         if not q: return
         self.adept_input.clear()
         self.adept_output.appendPlainText(f"Ты: {q}\nAdept думает…")
-        self.adept.ask(q)
+        page = ""
+        try: page = self.current_browser().url().toString()
+        except Exception: page = ""
+        self.adept.ask(q, page)
 
     def show_adept_answer(self, reply, wav_path, url):
         self.adept_output.appendPlainText(f"Adept: {reply}\n")
@@ -1902,7 +1965,7 @@ class Browser(QMainWindow):
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK_STYLE if self.settings["dark_theme"] else "")
 
-APP_VERSION = "1.2"
+APP_VERSION = "1.2o"
 
 UPDATE_API = "https://api.github.com/repos/arvenik/brawser-ace-fox-/releases/latest"
 RELEASES_URL = "https://github.com/arvenik/brawser-ace-fox-/releases/latest"
@@ -1940,8 +2003,44 @@ class UpdateChecker(QObject):
         except Exception:
             return
 
-def install_update_zip(zip_url: str, parent) -> bool:
-    """Скачивает архив новой версии и подменяет файлы приложения, без установщика."""
+def local_update_base() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).parent
+    return RES_DIR
+
+
+def find_local_update():
+    """Ищет локальное обновление рядом с приложением: папку update/updates или zip-архив."""
+    base = local_update_base()
+    for name in ("update", "updates"):
+        folder = base / name
+        ver = folder / "version.txt"
+        if ver.is_file():
+            try:
+                value = ver.read_text(encoding="utf-8").lstrip("\ufeff").strip().splitlines()[0].strip()
+            except Exception:
+                value = ""
+            if value:
+                return value, folder
+    zips = sorted(base.glob("AceFox-*.zip")) + sorted(base.glob("update*.zip"))
+    for z in zips:
+        try:
+            with zipfile.ZipFile(z) as arc:
+                candidate = next(
+                    (n for n in arc.namelist()
+                     if n.lower().endswith("version.txt") and n.count("/") <= 1), None)
+                if candidate is None:
+                    continue
+                value = arc.read(candidate).decode("utf-8").lstrip("\ufeff").strip().splitlines()[0].strip()
+                if value:
+                    return value, z
+        except Exception:
+            continue
+    return None
+
+
+def apply_local_update(source: Path, parent) -> bool:
+    """Заменяет файлы приложения из локальной папки или архива и перезапускает браузер."""
     if not getattr(sys, "frozen", False):
         QMessageBox.information(parent, "Обновление",
                                 "Замена файлов работает в установленной версии Ace Fox.")
@@ -1950,45 +2049,20 @@ def install_update_zip(zip_url: str, parent) -> bool:
     work = Path(tempfile.gettempdir()) / "acefox_update"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True, exist_ok=True)
-    zip_path = work / "update.zip"
 
-    prog = QProgressDialog("Скачивание обновления…", "Отмена", 0, 100, parent)
-    prog.setWindowTitle("Обновление Ace Fox")
-    prog.setWindowModality(Qt.WindowModality.ApplicationModal)
-    prog.setMinimumDuration(0)
-    prog.show()
-    cancelled = {"value": False}
-
-    def hook(blocks, block_size, total):
-        if total > 0:
-            prog.setValue(min(100, int(blocks * block_size * 100 / total)))
-        QApplication.processEvents()
-        if prog.wasCanceled():
-            cancelled["value"] = True
-            raise RuntimeError("cancelled")
-
-    try:
-        urllib.request.urlretrieve(zip_url, zip_path, hook)
-    except Exception:
-        prog.close()
-        if not cancelled["value"]:
-            QMessageBox.warning(parent, "Обновление",
-                                "Не удалось скачать обновление. Проверьте интернет и повторите.")
-        return False
-    prog.setValue(100)
-    prog.close()
-
-    try:
-        with zipfile.ZipFile(zip_path) as archive:
-            archive.extractall(work / "files")
-    except Exception:
-        QMessageBox.warning(parent, "Обновление", "Архив обновления повреждён.")
-        return False
-
-    root = work / "files"
-    inner = list(root.iterdir())
-    if len(inner) == 1 and inner[0].is_dir():
-        root = inner[0]
+    if source.is_dir():
+        root = source
+    else:
+        try:
+            with zipfile.ZipFile(source) as archive:
+                archive.extractall(work / "files")
+        except Exception:
+            QMessageBox.warning(parent, "Обновление", "Архив обновления повреждён.")
+            return False
+        root = work / "files"
+        inner = list(root.iterdir())
+        if len(inner) == 1 and inner[0].is_dir():
+            root = inner[0]
 
     script = work / "update.cmd"
     pid = os.getpid()
@@ -2009,7 +2083,28 @@ def install_update_zip(zip_url: str, parent) -> bool:
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return True
 
+
 def check_updates(parent):
+    local = find_local_update()
+    if local:
+        version, source = local
+        if version_key(version) > version_key(APP_VERSION):
+            msg = QMessageBox(parent)
+            msg.setWindowTitle("Обновление Ace Fox")
+            msg.setIcon(QMessageBox.Icon.Information)
+            msg.setText(f"Найдено обновление Ace Fox v{version} (у вас v{APP_VERSION}).")
+            msg.setInformativeText(
+                "Файлы браузера заменятся на новые и он перезапустится. "
+                "Скачивать ничего не нужно — обновление уже лежит рядом.")
+            install_btn = msg.addButton("Обновить", QMessageBox.ButtonRole.AcceptRole)
+            msg.addButton("Позже", QMessageBox.ButtonRole.RejectRole)
+            msg.setDefaultButton(install_btn)
+            msg.exec()
+            if msg.clickedButton() is install_btn:
+                if apply_local_update(source, parent):
+                    QApplication.quit()
+            return
+
     checker = UpdateChecker(parent)
 
     def show(latest: str, url: str, zip_url: str):
@@ -2020,20 +2115,15 @@ def check_updates(parent):
         msg.setIcon(QMessageBox.Icon.Information)
         msg.setText(f"У вас Ace Fox v{APP_VERSION}, а уже вышла версия v{latest}.")
         msg.setInformativeText(
-            "Можно обновиться на месте: файлы браузера заменятся на новые, "
-            "скачивать установщик не нужно." if zip_url else
-            "Откройте страницу релиза и скачайте установщик новой версии.")
-        update_btn = msg.addButton("Обновить сейчас", QMessageBox.ButtonRole.AcceptRole) if zip_url else None
+            "Браузер сам ничего не скачивает: скачайте обновление со страницы релиза "
+            "и положите папку update рядом с Ace Fox.exe.")
         page_btn = msg.addButton("Страница релиза", QMessageBox.ButtonRole.ActionRole)
         msg.addButton("Позже", QMessageBox.ButtonRole.RejectRole)
         never = msg.addButton("Не напоминать", QMessageBox.ButtonRole.DestructiveRole)
-        msg.setDefaultButton(update_btn or page_btn)
+        msg.setDefaultButton(page_btn)
         msg.exec()
         clicked = msg.clickedButton()
-        if update_btn is not None and clicked is update_btn:
-            if install_update_zip(zip_url, parent):
-                QApplication.quit()
-        elif clicked is page_btn:
+        if clicked is page_btn:
             QDesktopServices.openUrl(QUrl(url or RELEASES_URL))
         elif clicked is never:
             parent.settings["skip_update"] = latest
@@ -2044,16 +2134,17 @@ def check_updates(parent):
     checker.start()
     parent._update_checker = checker
 
+
 def show_welcome():
     msg = QMessageBox()
     msg.setWindowTitle(f"Ace Fox v{APP_VERSION}")
     msg.setText(f"🦊 Добро пожаловать в Ace Fox v{APP_VERSION}!")
     msg.setInformativeText(
-        "Что нового:\n"
-        "  • Новогоднее оформление: снег, гирлянда, поздравление\n"
-        "  • Скруглённые углы и новая плашка окна\n"
-        "  • Улучшенный Adept\n"
-        "  • Все панели и функции на месте\n\n"
+        "Что нового в 1.2o:\n"
+        "  • Adept теперь на Qwen: ключ вставляется в Настройках\n"
+        "  • Adept знает, что он внутри браузера Ace Fox, и видит текущую страницу\n"
+        "  • Обновление без скачивания: папка update рядом с браузером\n"
+        "  • Патч-исправления линейки 1.2\n\n"
         "Приятного пользования!"
     )
     msg.setIcon(QMessageBox.Icon.Information)
@@ -2061,6 +2152,9 @@ def show_welcome():
     msg.exec()
 
 if __name__ == "__main__":
+    if "--check-update" in sys.argv:
+        print(find_local_update())
+        sys.exit(0)
     settings = load_settings()
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
     if settings["dark_theme"]: sys.argv += ["--force-dark-mode"]
