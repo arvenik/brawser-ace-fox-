@@ -51,7 +51,7 @@ if RES_DIR != APP_DIR and not (APP_DIR / "settings.json").exists() and (RES_DIR 
 SETTINGS_FILE = APP_DIR / "settings.json"; ACCOUNT_FILE = APP_DIR / "account.json"
 VOICE_FILE = APP_DIR / "speech.wav"; HISTORY_FILE = APP_DIR / "history.json"
 MUSIC_DIR = APP_DIR / "music"; MUSIC_HTML_FILE = APP_DIR / "music.html"
-START_HTML_FILE = APP_DIR / "start.html"
+START_HTML_FILE = APP_DIR / "start.htm"
 CLOUD_DIR = APP_DIR / "cloud"; CLOUD_META_FILE = CLOUD_DIR / "meta.json"
 CLOUD_HTML_FILE = APP_DIR / "cloud.html"
 SESSION_FILE = APP_DIR / "session.json"
@@ -589,7 +589,11 @@ START_HTML = ('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title
  '.ny b{color:#ffcf3b}'
  '.logo h1,.logo p,#searchbox,#engines,h2,.grid,.fgrid{position:relative;z-index:1}'
   '.logo h1{position:relative}.logo h1::after{content:'';position:absolute;left:-4px;right:-4px;top:-2px;height:58%;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.92) 0%,rgba(232,244,255,.55) 45%,rgba(232,244,255,0) 100%);border-radius:14px;mix-blend-mode:screen;opacity:.85}h2{position:relative}h2::after{content:'';position:absolute;left:0;right:0;top:-5px;height:9px;pointer-events:none;border-radius:9px 9px 60% 60%/10px 10px 100% 100%;background:linear-gradient(180deg,#fff 0%,#e8f4ff 55%,rgba(232,244,255,0) 100%);box-shadow:0 2px 7px rgba(232,244,255,.35)}.tile{position:relative}.tile::before{content:'';position:absolute;left:-1px;right:-1px;top:-6px;height:11px;pointer-events:none;border-radius:11px 11px 55% 55%/12px 12px 100% 100%;background:linear-gradient(180deg,#fff 0%,#edf7ff 58%,rgba(237,247,255,0) 100%);box-shadow:0 3px 8px rgba(232,244,255,.3);opacity:.95}.ny{position:relative}.ny::before{content:'';position:absolute;left:-3px;right:-3px;top:-6px;height:10px;pointer-events:none;border-radius:10px 10px 60% 60%/12px 12px 100% 100%;background:linear-gradient(180deg,#fff 0%,#eaf6ff 60%,rgba(234,246,255,0) 100%);opacity:.9}.cat{position:fixed;right:26px;bottom:20px;z-index:3;pointer-events:none;display:flex;align-items:flex-end;gap:2px;filter:drop-shadow(0 8px 18px rgba(0,0,0,.45))}.cat svg{display:block;animation:breathe 3.6s ease-in-out infinite;transform-origin:50% 90%}@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}.zzz{position:relative;bottom:26px;font-size:13px;color:#dfe9f5;opacity:.75;letter-spacing:2px;animation:zzz 3.2s ease-in-out infinite}@keyframes zzz{0%{transform:translateY(0);opacity:.15}40%{opacity:.8}100%{transform:translateY(-14px);opacity:0}}'
-'</style></head><body><div class="lights"></div><div id="snow"></div>'
+ '.melt{position:absolute;left:2px;right:2px;top:-4px;height:0;pointer-events:none;border-radius:8px 8px 55% 55%/6px 6px 100% 100%;background:linear-gradient(180deg,#fff 0%,#eaf6ff 70%,rgba(234,246,255,.2) 100%);box-shadow:0 2px 6px rgba(232,244,255,.35);opacity:.95;z-index:2;transform-origin:50% 0;transition:height .35s ease}'
+ '.tile.has-melt::before{display:none}'
+ '.melt.drop{animation:snowdrop .55s ease-in forwards}'
+ '@keyframes snowdrop{0%{transform:translateY(0) scaleY(1);opacity:.95}55%{transform:translateY(10px) scaleY(.9);opacity:.9}100%{transform:translateY(30px) scaleY(.25);opacity:0}}'
+ '</style></head><body><div class="lights"></div><div id="snow"></div>'
  '<div class="logo"><h1>🦊 Ace Fox</h1><p>Поиск, который ты выбираешь сам</p></div>'
  '<div id="searchbox"><input id="q" placeholder="Что ищем?" onkeydown="if(event.key==\'Enter\')doSearch()">'
  '<button id="go" onclick="doSearch()">Найти</button></div>'
@@ -628,7 +632,8 @@ START_HTML = ('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title
  "['✉','Mail.ru','https://mail.ru'],['🛒','Ozon','https://www.ozon.ru'],['🎮','Игры','https://store.steampowered.com']];"
  "function renderTiles(bm){var all=TILES.slice();bm.forEach(function(b){all.push(['🔖',b.title||b.url,b.url])});"
  "document.getElementById('tiles').innerHTML=all.map(function(t){return '<div class=\"tile\" onclick=\"openSite(\\''+"
- "t[2].replace(/'/g,'\\\\\\\\')+'\\')\"><span class=\"em\">'+t[0]+'</span>'+t[1]+'</div>'}).join('')}"
+ "t[2].replace(/'/g,'\\\\\\\\')+'\\')\"><span class=\"em\">'+t[0]+'</span>'+t[1]+'</div>'}).join('');initSnowCaps()}"
+ "function initSnowCaps(){document.querySelectorAll('.tile,#go,.eng').forEach(function(el){if(el.querySelector('.melt'))return;if(getComputedStyle(el).position==='static')el.style.position='relative';var cap=document.createElement('span');cap.className='melt';el.appendChild(cap);el.classList.add('has-melt');var lvl=Math.random()*0.18;cap.style.height=Math.round(lvl*7)+'px';setInterval(function(){if(!cap.classList.contains('drop')){lvl=Math.min(1,lvl+0.025+Math.random()*0.02);cap.style.height=Math.round(lvl*7)+'px'}},400);el.addEventListener('mouseenter',function(){if(lvl<0.03)return;cap.classList.remove('drop');void cap.offsetWidth;cap.classList.add('drop');lvl=0;setTimeout(function(){cap.classList.remove('drop');cap.style.height='0px'},560)})})}initSnowCaps();"
  "new QWebChannel(qt.webChannelTransport,function(ch){bridge=ch.objects.startBridge;"
  "bridge.get_bookmarks().then(function(j){renderTiles(JSON.parse(j))})});</script><div class='cat' title='Котик спит'><svg width='132' height='84' viewBox='0 0 132 84' fill='none'><defs><linearGradient id='fur' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#f6b26b'/><stop offset='1' stop-color='#d98a3e'/></linearGradient><linearGradient id='snowg' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#ffffff'/><stop offset='1' stop-color='#dff0ff' stop-opacity='0.1'/></linearGradient></defs><ellipse cx='70' cy='62' rx='48' ry='17' fill='url(#fur)'/><ellipse cx='70' cy='62' rx='48' ry='17' fill='none' stroke='#b9742f' stroke-width='1.2' opacity='0.55'/><path d='M104 62c12 0 20-6 22-14' stroke='#d98a3e' stroke-width='9' stroke-linecap='round' fill='none'/><circle cx='38' cy='58' r='21' fill='url(#fur)'/><path d='M24 44l-3-12 12 6z' fill='#d98a3e' stroke='#b9742f' stroke-width='1' stroke-linejoin='round'/><path d='M50 42l4-12-12 5z' fill='#d98a3e' stroke='#b9742f' stroke-width='1' stroke-linejoin='round'/><path d='M28 58c3 2 6 2 9 0' stroke='#5b3a1e' stroke-width='1.8' stroke-linecap='round' fill='none'/><path d='M42 58c3 2 6 2 9 0' stroke='#5b3a1e' stroke-width='1.8' stroke-linecap='round' fill='none'/><path d='M38 64l2 2 2-2' stroke='#b9742f' stroke-width='1.6' stroke-linecap='round' fill='none'/><path d='M70 44c14 0 30 6 34 14' stroke='#d98a3e' stroke-width='10' stroke-linecap='round' fill='none'/><ellipse cx='70' cy='46' rx='34' ry='6' fill='url(#snowg)' opacity='0.9'/><ellipse cx='38' cy='38' rx='19' ry='4' fill='url(#snowg)' opacity='0.8'/></svg><span class='zzz'>z z z</span></div></body></html>")
 
@@ -1915,7 +1920,7 @@ class Browser(QMainWindow):
         view.iconChanged.connect(lambda icon, v=view: self.set_tab_icon(v, icon))
         view.loadProgress.connect(self.on_load_progress)
         url_str = url if isinstance(url, str) else url.toString()
-        if (url_str == self.settings.get("home_page", "") or url_str.endswith("start.html")
+        if (url_str == self.settings.get("home_page", "") or url_str.endswith(("start.html", "start.htm"))
                 or url_str == "start"): title = "🏠 Старт"
         else: title = "Новая вкладка"
         idx = self.tabs.addTab(view, title); self.tabs.setCurrentIndex(idx)
@@ -2246,7 +2251,7 @@ class Browser(QMainWindow):
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK_STYLE if self.settings["dark_theme"] else "")
 
-APP_VERSION = "1.2p"
+APP_VERSION = "1.2m"
 
 UPDATE_API = "https://api.github.com/repos/arvenik/brawser-ace-fox-/releases/latest"
 RELEASES_URL = "https://github.com/arvenik/brawser-ace-fox-/releases/latest"
@@ -2421,10 +2426,10 @@ def show_welcome():
     msg.setWindowTitle(f"Ace Fox v{APP_VERSION}")
     msg.setText(f"🦊 Добро пожаловать в Ace Fox v{APP_VERSION}!")
     msg.setInformativeText(
-        "Что нового в 1.2p:\n"
-        "  • Adept: при лимите бесплатной модели сам ждёт и повторяет запрос\n"
-        "  • Если модель недоступна, Adept честно пишет об этом\n"
-        "  • Журнал ошибок модели: adept_debug.log\n\n"
+        "Что нового в 1.2m:\n"
+        "  • Стартовая страница теперь start.htm\n"
+        "  • Снег накапливается на кнопках и опадает при наведении курсора\n"
+        "  • Финальное обновление линейки 1.2\n\n"
         "Приятного пользования!"
     )
     msg.setIcon(QMessageBox.Icon.Information)
