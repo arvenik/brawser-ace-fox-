@@ -1,5 +1,5 @@
 import sys, os, json, re, ast, random, shutil, zipfile, tempfile, datetime, math, struct, wave, time, threading, subprocess
-import urllib.request, urllib.parse
+import urllib.request, urllib.parse, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -413,6 +413,20 @@ ADEPT_SYSTEM_PROMPT = (
 )
 
 
+class AdeptRateLimit(Exception):
+    def __init__(self, wait: int):
+        super().__init__("rate limit")
+        self.wait = max(1, min(int(wait), 90))
+
+
+def _adept_log(message: str) -> None:
+    try:
+        with open(APP_DIR / "adept_debug.log", "a", encoding="utf-8") as handle:
+            handle.write(f"[{datetime.datetime.now():%Y-%m-%d %H:%M:%S}] {message}\n")
+    except Exception:
+        pass
+
+
 class AdeptClient(QObject):
     done = pyqtSignal(str, str, str)
 
@@ -430,13 +444,29 @@ class AdeptClient(QObject):
 
     def _run(self, prompt: str):
         reply, url = "", ""
+        failed = False
         if (self.settings.get("qwen_api_key") or "").strip():
             try:
                 reply = self._ask_qwen(prompt)
-            except Exception:
+            except AdeptRateLimit as limit:
+                self.done.emit(f"⏳ Лимит бесплатной модели: жду {limit.wait} с и повторю…", "", "")
+                time.sleep(limit.wait + 1)
+                try:
+                    reply = self._ask_qwen(prompt)
+                except Exception as error:
+                    _adept_log(f"retry failed: {error!r}")
+                    reply = ""
+                if not reply:
+                    reply = ("Бесплатная модель сейчас занята: лимит — один ответ в 45 секунд. "
+                             "Подожди минуту и спроси ещё раз.")
+            except Exception as error:
+                _adept_log(f"request failed: {error!r}")
+                failed = True
                 reply = ""
         if not reply:
             reply, url = think(prompt)
+            if failed:
+                reply = "⚠ Модель недоступна, отвечаю локально.\n" + reply
         try: wav = speak_to_file(reply) if self.voice_on else ""
         except Exception: wav = ""
         self.done.emit(reply, wav, url)
@@ -459,8 +489,19 @@ class AdeptClient(QObject):
             base + "/chat/completions", data=payload,
             headers={"Content-Type": "application/json",
                      "Authorization": "Bearer " + self.settings.get("qwen_api_key", "").strip()})
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            body = ""
+            try:
+                body = error.read().decode("utf-8", "ignore")
+            except Exception:
+                body = ""
+            if error.code in (402, 429) or "FREE_LIMIT" in body:
+                match = re.search(r"Retry after (\d+)", body)
+                raise AdeptRateLimit(int(match.group(1)) if match else 45)
+            raise
         return (data.get("choices") or [{}])[0].get("message", {}).get("content", "").strip()
 
 
@@ -1248,12 +1289,229 @@ class AccountDialog(QDialog):
         if ACCOUNT_FILE.exists(): ACCOUNT_FILE.unlink()
         self.browser.refresh_account_status(); self.accept()
 
+# ---------- ЛОКАЛЬНЫЙ ИИ (llama.cpp + Qwen2.5 3B) ----------
+
+LOCAL_AI_DIR = Path(os.environ.get("LOCALAPPDATA") or str(Path.home())) / "AceFoxAI"
+LOCAL_AI_LEGACY_DIR = Path.home() / "AceFoxAI"
+LOCAL_AI_LLAMA_URL = ("https://github.com/ggml-org/llama.cpp/releases/download/b13327/"
+                      "llama-b13327-bin-win-vulkan-x64.zip")
+LOCAL_AI_MODEL_URL = ("https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/"
+                      "Qwen2.5-3B-Instruct-Q4_K_M.gguf")
+LOCAL_AI_MODEL_NAME = "Qwen2.5-3B-Instruct-Q4_K_M.gguf"
+LOCAL_AI_BASE = "http://127.0.0.1:8080/v1"
+
+
+def _local_ai_dirs():
+    return [LOCAL_AI_DIR, LOCAL_AI_LEGACY_DIR]
+
+
+def local_ai_state():
+    """(установлен, запущен, папка)"""
+    installed, found = False, None
+    for folder in _local_ai_dirs():
+        if ((folder / "llama" / "llama-server.exe").is_file()
+                and (folder / "models" / LOCAL_AI_MODEL_NAME).is_file()):
+            installed, found = True, folder
+            break
+    running = False
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=2) as resp:
+            running = resp.status == 200
+    except Exception:
+        running = False
+    return installed, running, found
+
+
+class LocalAIInstall:
+    def __init__(self, target: Path, settings: dict, on_progress, on_done):
+        self.target = target
+        self.settings = settings
+        self.on_progress = on_progress
+        self.on_done = on_done
+
+    def start(self):
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        try:
+            self._install()
+            self.on_done(True, "Локальный ИИ установлен, запущен и прописан в автозагрузку.")
+        except Exception as error:
+            self.on_done(False, str(error))
+
+    def _install(self):
+        target = self.target
+        (target / "llama").mkdir(parents=True, exist_ok=True)
+        (target / "models").mkdir(parents=True, exist_ok=True)
+        llama_dir = target / "llama"
+        exe = llama_dir / "llama-server.exe"
+        model = target / "models" / LOCAL_AI_MODEL_NAME
+
+        if not exe.is_file():
+            self.on_progress(1, "Скачиваю llama.cpp…")
+            zip_path = target / "llama.zip"
+            self._download_simple(LOCAL_AI_LLAMA_URL, zip_path, 1, 15, "Скачиваю llama.cpp…")
+            self.on_progress(16, "Распаковываю llama.cpp…")
+            with zipfile.ZipFile(zip_path) as archive:
+                archive.extractall(llama_dir)
+            try:
+                zip_path.unlink()
+            except Exception:
+                pass
+            if not exe.is_file():
+                raise RuntimeError("llama-server.exe не найден после распаковки")
+
+        if not model.is_file() or model.stat().st_size < 1_000_000_000:
+            self.on_progress(18, "Скачиваю модель Qwen2.5 3B (~1,9 ГБ)…")
+            self._download_parallel(LOCAL_AI_MODEL_URL, model, 18, 88)
+
+        self.on_progress(90, "Запускаю локальный ИИ…")
+        subprocess.Popen(
+            [str(exe), "-m", str(model), "--host", "127.0.0.1", "--port", "8080",
+             "-ngl", "99", "-c", "4096", "--alias", "local"],
+            cwd=str(llama_dir), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+        ready = False
+        for _ in range(45):
+            time.sleep(2)
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=2) as resp:
+                    if resp.status == 200:
+                        ready = True
+                        break
+            except Exception:
+                pass
+        if not ready:
+            raise RuntimeError("llama-server не поднялся")
+
+        self.on_progress(96, "Добавляю в автозагрузку…")
+        startup = (Path(os.environ.get("APPDATA") or str(Path.home()))
+                   / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup")
+        startup.mkdir(parents=True, exist_ok=True)
+        vbs = ('Set sh = CreateObject("WScript.Shell")\r\n'
+               f'sh.Run """{exe}"" -m ""{model}"" --host 127.0.0.1 --port 8080 -ngl 99 -c 4096 --alias local", 0, False')
+        (startup / "AceFox-LocalAI.vbs").write_text(vbs, encoding="ascii", errors="ignore")
+
+        self.settings["qwen_base"] = LOCAL_AI_BASE
+        self.settings["qwen_model"] = "local"
+        self.settings["qwen_api_key"] = "local"
+        save_settings(self.settings)
+        self.on_progress(100, "Готово")
+
+    def _download_simple(self, url, dest, p0, p1, label):
+        with urllib.request.urlopen(url, timeout=60) as resp:
+            total = int(resp.headers.get("Content-Length") or 0)
+            done = 0
+            with open(dest, "wb") as handle:
+                while True:
+                    chunk = resp.read(1024 * 256)
+                    if not chunk:
+                        break
+                    handle.write(chunk)
+                    done += len(chunk)
+                    if total:
+                        self.on_progress(p0 + int((p1 - p0) * done / total), label)
+
+    def _download_parallel(self, url, dest, p0, p1, parts=8):
+        with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30) as resp:
+            size = int(resp.headers.get("Content-Length") or 0)
+        if size <= 0:
+            self._download_simple(url, dest, p0, p1, "Скачиваю модель Qwen2.5 3B…")
+            return
+        chunk = (size + parts - 1) // parts
+        tmp = dest.parent / (dest.name + ".parts")
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True, exist_ok=True)
+        total_done = {"value": 0}
+        lock = threading.Lock()
+        errors = []
+
+        def part(i):
+            start = i * chunk
+            end = min(size - 1, (i + 1) * chunk - 1)
+            if start > end:
+                return
+            try:
+                req = urllib.request.Request(url, headers={"Range": f"bytes={start}-{end}"})
+                with urllib.request.urlopen(req, timeout=120) as resp, open(tmp / f"p{i}.bin", "wb") as handle:
+                    while True:
+                        chunk_data = resp.read(1024 * 256)
+                        if not chunk_data:
+                            break
+                        handle.write(chunk_data)
+                        with lock:
+                            total_done["value"] += len(chunk_data)
+                            self.on_progress(p0 + int((p1 - p0) * total_done["value"] / size),
+                                             "Скачиваю модель Qwen2.5 3B…")
+            except Exception as error:
+                errors.append(error)
+
+        threads = [threading.Thread(target=part, args=(i,))
+                   for i in range(parts) if i * chunk <= size - 1]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        if errors:
+            raise errors[0]
+        with open(dest, "wb") as out:
+            for i in range(parts):
+                piece = tmp / f"p{i}.bin"
+                if piece.is_file():
+                    with open(piece, "rb") as handle:
+                        shutil.copyfileobj(handle, out, 1024 * 1024)
+        shutil.rmtree(tmp, ignore_errors=True)
+        if dest.stat().st_size != size:
+            raise RuntimeError("Размер скачанной модели не совпал")
+
+
+def install_local_ai(parent):
+    installed, running, found = local_ai_state()
+    if running:
+        QMessageBox.information(parent, "Локальный ИИ", "Локальный ИИ уже установлен и работает.")
+        return
+    target = found or LOCAL_AI_DIR
+    answer = QMessageBox.question(
+        parent, "Локальный ИИ",
+        "Установить локальный ИИ Qwen2.5 3B?\n\n"
+        "Скачается ~2 ГБ (llama.cpp и модель) в папку:\n"
+        f"{target}\n\nРегистрация и ключи не нужны, лимитов нет.")
+    if answer != QMessageBox.StandardButton.Yes:
+        return
+    prog = QProgressDialog("Подготовка…", "", 0, 100, parent)
+    prog.setWindowTitle("Установка локального ИИ")
+    prog.setWindowModality(Qt.WindowModality.ApplicationModal)
+    prog.setMinimumDuration(0)
+    prog.setCancelButton(None)
+    prog.show()
+
+    def on_progress(value, text):
+        prog.setValue(value)
+        prog.setLabelText(text)
+
+    def on_done(ok, message):
+        prog.close()
+        if ok:
+            parent.adept.update_settings(parent.settings)
+            refresh = getattr(parent, "_refresh_ai_button", None)
+            if refresh:
+                refresh()
+            QMessageBox.information(parent, "Локальный ИИ",
+                                    message + "\nAdept уже переключён на локальную модель.")
+        else:
+            QMessageBox.warning(parent, "Локальный ИИ", "Не удалось установить: " + message)
+
+    worker = LocalAIInstall(target, parent.settings, on_progress, on_done)
+    parent._local_ai_install = worker
+    worker.start()
+
+
 # ---------- НАСТРОЙКИ ----------
 
 class SettingsDialog(QDialog):
     def __init__(self, browser):
         super().__init__(browser); self.browser = browser
-        self.setWindowTitle("Настройки Ace Fox"); self.resize(460, 470)
+        self.setWindowTitle("Настройки Ace Fox"); self.resize(480, 600)
         s = browser.settings; layout = QVBoxLayout(self)
         self.cb_dark = QCheckBox("Тёмная тема браузера"); self.cb_dark.setChecked(s["dark_theme"])
         self.cb_adblock = QCheckBox("Блокировщик рекламы"); self.cb_adblock.setChecked(s["adblock"])
@@ -1276,6 +1534,13 @@ class SettingsDialog(QDialog):
         layout.addWidget(QLabel("Adept · модель Qwen:"))
         self.qwen_model = QLineEdit(s.get("qwen_model", "qwen-plus") or "qwen-plus")
         layout.addWidget(self.qwen_model)
+        layout.addWidget(QLabel("Adept · локальный ИИ (Qwen2.5 3B, без регистрации и лимитов):"))
+        _, running, _ = local_ai_state()
+        self.ai_status = QLabel("Статус: " + ("работает" if running else "не установлен"))
+        layout.addWidget(self.ai_status)
+        self.ai_btn = QPushButton("Установить локальный ИИ (~2 ГБ)")
+        self.ai_btn.clicked.connect(lambda: install_local_ai(self))
+        layout.addWidget(self.ai_btn)
         btn = QPushButton("Сохранить"); btn.clicked.connect(self.save); layout.addWidget(btn)
 
     def save(self):
@@ -1555,11 +1820,15 @@ class Browser(QMainWindow):
         self.adept_input = QLineEdit(); self.adept_input.setPlaceholderText("Спроси Adept…")
         b = QPushButton("Спросить"); b.clicked.connect(self.send_adept)
         self.adept_input.returnPressed.connect(self.send_adept)
+        self.adept_ai_btn = QPushButton("Проверяю локальный ИИ…")
+        self.adept_ai_btn.clicked.connect(lambda: install_local_ai(self))
         al.addWidget(self.adept_output); al.addWidget(self.adept_input); al.addWidget(b)
+        al.addWidget(self.adept_ai_btn)
         self.adept_panel.setWidget(w)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.adept_panel); self.adept_panel.hide()
         self.adept = AdeptClient(self.settings); self.adept.voice_on = self.settings["voice"]
         self.adept.done.connect(self.show_adept_answer)
+        self._refresh_ai_button()
         self.player = QMediaPlayer(); self.audio_out = QAudioOutput()
         self.player.setAudioOutput(self.audio_out); self.audio_out.setVolume(0.9)
         ensure_demo_tracks(); write_music_page()
@@ -1883,6 +2152,18 @@ class Browser(QMainWindow):
     def toggle_adept_panel(self):
         self.adept_panel.setVisible(not self.adept_panel.isVisible())
 
+    def _refresh_ai_button(self):
+        btn = getattr(self, "adept_ai_btn", None)
+        if btn is None:
+            return
+        installed, running, _ = local_ai_state()
+        if running:
+            btn.setText("Локальный ИИ работает")
+            btn.setEnabled(False)
+        else:
+            btn.setText("Установить локальный ИИ (~2 ГБ)")
+            btn.setEnabled(True)
+
     def send_adept(self):
         q = self.adept_input.text().strip()
         if not q: return
@@ -1965,7 +2246,7 @@ class Browser(QMainWindow):
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK_STYLE if self.settings["dark_theme"] else "")
 
-APP_VERSION = "1.2o"
+APP_VERSION = "1.2p"
 
 UPDATE_API = "https://api.github.com/repos/arvenik/brawser-ace-fox-/releases/latest"
 RELEASES_URL = "https://github.com/arvenik/brawser-ace-fox-/releases/latest"
@@ -2140,11 +2421,10 @@ def show_welcome():
     msg.setWindowTitle(f"Ace Fox v{APP_VERSION}")
     msg.setText(f"🦊 Добро пожаловать в Ace Fox v{APP_VERSION}!")
     msg.setInformativeText(
-        "Что нового в 1.2o:\n"
-        "  • Adept теперь на Qwen: ключ вставляется в Настройках\n"
-        "  • Adept знает, что он внутри браузера Ace Fox, и видит текущую страницу\n"
-        "  • Обновление без скачивания: папка update рядом с браузером\n"
-        "  • Патч-исправления линейки 1.2\n\n"
+        "Что нового в 1.2p:\n"
+        "  • Adept: при лимите бесплатной модели сам ждёт и повторяет запрос\n"
+        "  • Если модель недоступна, Adept честно пишет об этом\n"
+        "  • Журнал ошибок модели: adept_debug.log\n\n"
         "Приятного пользования!"
     )
     msg.setIcon(QMessageBox.Icon.Information)
