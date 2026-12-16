@@ -387,10 +387,10 @@ def think(text: str):
         B.last_intent = "greeting"; return v, ""
     if re.search(r"анекдот|шутк|рассмеши|пошути", t): B.last_intent = "joke"; return B.joke(), ""
     RULES = [
-        ((r"как тебя зовут",), ["Меня зовут Adept — живу в этом компьютере, зовут в любую минуту."]),
+        ((r"как тебя зовут",), ["Меня зовут ponb — живу в этом компьютере, зовут в любую минуту."]),
         ((r"что ты умеешь|какие функции|помощь|help",), ["Мой арсенал: калькулятор («сколько будет 2^10»), время и дата, монетка и кубик, игра «угадай число», память о фактах, запуск программ, открытие сайтов, анекдоты, подсказки про Browstrim. Спрашивай!"]),
         ((r"как дела|как жизнь",), ["Отлично — такты ровные, память не течёт. А у тебя как?", "Работаю, думаю, жду тебя. Как твой день?"]),
-        ((r"кто ты|ты кто|расскажи о себе",), ["Я Adept — ассистент внутри Ace Fox. Мозг из правил, память на диске, голос из синусоид. И мне 24."]),
+        ((r"кто ты|ты кто|расскажи о себе",), ["Я ponb — ассистент внутри Ace Fox. Мозг из правил, память на диске, голос из синусоид. И мне 24."]),
         ((r"пока|до свидания|bye|спокойной ночи",), ["До встречи! Браузер не закрывай надолго."])]
     for pats, answers in RULES:
         if any(re.search(p, t) for p in pats): B.last_intent = "rule"; return B.pick(answers), ""
@@ -403,7 +403,7 @@ def think(text: str):
                    f"Понял: «{raw.strip()[:50]}». Развивай мысль — или спроси, что я умею."]), ""
 
 ADEPT_SYSTEM_PROMPT = (
-    "Ты — Adept, встроенный ИИ-ассистент браузера Ace Fox (версия {version}). "
+    "Ты — ponb, встроенный ИИ-ассистент браузера Ace Fox (версия {version}). "
     "Ты живёшь прямо внутри браузера: твоя панель открывается кнопкой 🤖 на панели инструментов. "
     "Ты знаешь все возможности Ace Fox: вкладки и закладки, история, встроенный ВК-мессенджер, "
     "музыка, облако, стримы Browstrim, мини-игра «Шахта», настройки, тёмная тема и автообновление. "
@@ -413,7 +413,7 @@ ADEPT_SYSTEM_PROMPT = (
 )
 
 
-class AdeptRateLimit(Exception):
+class ponbRateLimit(Exception):
     def __init__(self, wait: int):
         super().__init__("rate limit")
         self.wait = max(1, min(int(wait), 90))
@@ -427,7 +427,7 @@ def _adept_log(message: str) -> None:
         pass
 
 
-class AdeptClient(QObject):
+class ponbClient(QObject):
     done = pyqtSignal(str, str, str)
 
     def __init__(self, settings=None):
@@ -448,7 +448,7 @@ class AdeptClient(QObject):
         if (self.settings.get("qwen_api_key") or "").strip():
             try:
                 reply = self._ask_qwen(prompt)
-            except AdeptRateLimit as limit:
+            except ponbRateLimit as limit:
                 self.done.emit(f"⏳ Лимит бесплатной модели: жду {limit.wait} с и повторю…", "", "")
                 time.sleep(limit.wait + 1)
                 try:
@@ -500,7 +500,7 @@ class AdeptClient(QObject):
                 body = ""
             if error.code in (402, 429) or "FREE_LIMIT" in body:
                 match = re.search(r"Retry after (\d+)", body)
-                raise AdeptRateLimit(int(match.group(1)) if match else 45)
+                raise ponbRateLimit(int(match.group(1)) if match else 45)
             raise
         return (data.get("choices") or [{}])[0].get("message", {}).get("content", "").strip()
 
@@ -606,7 +606,7 @@ START_HTML = ('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title
  '<h2>ДОМАШНИЕ СТРАНИЦЫ</h2><div class="grid" id="tiles"></div><h2>ФУНКЦИИ ACE FOX</h2><div class="fgrid">'
  "<div class='tile' onclick=\"fn('streams')\"><span class='em'>📺</span>Browstrim</div>"
  "<div class='tile' onclick=\"fn('vk')\"><span class='em'>💬</span>Мессенджер VK</div>"
- "<div class='tile' onclick=\"fn('adept')\"><span class='em'>🤖</span>Adept</div>"
+ "<div class='tile' onclick=\"fn('adept')\"><span class='em'>🤖</span>ponb</div>"
  "<div class='tile' onclick=\"fn('music')\"><span class='em'>🎵</span>Музыка</div>"
  "<div class='tile' onclick=\"fn('game')\"><span class='em'>⛏</span>Шахта</div>"
  "<div class='tile' onclick=\"fn('cloud')\"><span class='em'>☁</span>Облако</div>"
@@ -1255,7 +1255,7 @@ class AccountDialog(QDialog):
                 layout.addWidget(QLabel(f"Премиум с: {browser.account['since']}"))
             layout.addWidget(QLabel("Все функции бесплатны:\n• Browstrim — своя стрим-платформа\n"
                 "• Своя стартовая страница с поиском и плитками\n"
-                "• Мессенджер VK и ассистент Adept (24 года!)\n"
+                "• Мессенджер VK и ассистент ponb (24 года!)\n"
                 "• Музыка Ace Fox: архив, плейлист, плееры\n"
                 "• Облако Ace Fox: сжатое хранилище\n"
                 "• Блокировщик рекламы, загрузки, закладки, история\n"
@@ -1304,6 +1304,20 @@ LOCAL_AI_MODEL_URL = ("https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF
                       "Qwen2.5-3B-Instruct-Q4_K_M.gguf")
 LOCAL_AI_MODEL_NAME = "Qwen2.5-3B-Instruct-Q4_K_M.gguf"
 LOCAL_AI_BASE = "http://127.0.0.1:8080/v1"
+PONB_MODEL_DIR = Path.home() / "ponb" / "models"
+PONB_MODEL_NAME = "Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+
+
+def _local_ai_model_path():
+    """Модель ponb, если установлена, иначе локальная Qwen2.5."""
+    ponb_model = PONB_MODEL_DIR / PONB_MODEL_NAME
+    if ponb_model.is_file():
+        return ponb_model
+    for folder in _local_ai_dirs():
+        model = folder / "models" / LOCAL_AI_MODEL_NAME
+        if model.is_file():
+            return model
+    return None
 
 
 def _local_ai_dirs():
@@ -1315,7 +1329,7 @@ def local_ai_state():
     installed, found = False, None
     for folder in _local_ai_dirs():
         if ((folder / "llama" / "llama-server.exe").is_file()
-                and (folder / "models" / LOCAL_AI_MODEL_NAME).is_file()):
+                and _local_ai_model_path() is not None):
             installed, found = True, folder
             break
     running = False
@@ -1350,7 +1364,7 @@ class LocalAIInstall:
         (target / "models").mkdir(parents=True, exist_ok=True)
         llama_dir = target / "llama"
         exe = llama_dir / "llama-server.exe"
-        model = target / "models" / LOCAL_AI_MODEL_NAME
+        model = _local_ai_model_path() or (target / "models" / LOCAL_AI_MODEL_NAME)
 
         if not exe.is_file():
             self.on_progress(1, "Скачиваю llama.cpp…")
@@ -1367,13 +1381,16 @@ class LocalAIInstall:
                 raise RuntimeError("llama-server.exe не найден после распаковки")
 
         if not model.is_file() or model.stat().st_size < 1_000_000_000:
-            self.on_progress(18, "Скачиваю модель Qwen2.5 3B (~1,9 ГБ)…")
+            model = target / "models" / LOCAL_AI_MODEL_NAME
+            self.on_progress(18, "Скачиваю модель Qwen 3B (~1,9 ГБ)…")
             self._download_parallel(LOCAL_AI_MODEL_URL, model, 18, 88)
 
+        is_ponb = model == (PONB_MODEL_DIR / PONB_MODEL_NAME)
+        ctx = "3072" if is_ponb else "4096"
         self.on_progress(90, "Запускаю локальный ИИ…")
         subprocess.Popen(
             [str(exe), "-m", str(model), "--host", "127.0.0.1", "--port", "8080",
-             "-ngl", "99", "-c", "4096", "--alias", "local"],
+             "-ngl", "99", "-c", ctx, "--alias", "local"],
             cwd=str(llama_dir), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
         ready = False
@@ -1394,7 +1411,7 @@ class LocalAIInstall:
                    / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup")
         startup.mkdir(parents=True, exist_ok=True)
         vbs = ('Set sh = CreateObject("WScript.Shell")\r\n'
-               f'sh.Run """{exe}"" -m ""{model}"" --host 127.0.0.1 --port 8080 -ngl 99 -c 4096 --alias local", 0, False')
+               f'sh.Run """{exe}"" -m ""{model}"" --host 127.0.0.1 --port 8080 -ngl 99 -c {ctx} --alias local", 0, False')
         (startup / "AceFox-LocalAI.vbs").write_text(vbs, encoding="ascii", errors="ignore")
 
         self.settings["qwen_base"] = LOCAL_AI_BASE
@@ -1478,7 +1495,7 @@ def install_local_ai(parent):
     target = found or LOCAL_AI_DIR
     answer = QMessageBox.question(
         parent, "Локальный ИИ",
-        "Установить локальный ИИ Qwen2.5 3B?\n\n"
+        "Установить локальный ИИ (Qwen)?\n\n"
         "Скачается ~2 ГБ (llama.cpp и модель) в папку:\n"
         f"{target}\n\nРегистрация и ключи не нужны, лимитов нет.")
     if answer != QMessageBox.StandardButton.Yes:
@@ -1502,7 +1519,7 @@ def install_local_ai(parent):
             if refresh:
                 refresh()
             QMessageBox.information(parent, "Локальный ИИ",
-                                    message + "\nAdept уже переключён на локальную модель.")
+                                    message + "\nponb уже переключён на локальную модель.")
         else:
             QMessageBox.warning(parent, "Локальный ИИ", "Не удалось установить: " + message)
 
@@ -1522,7 +1539,7 @@ class SettingsDialog(QDialog):
         self.cb_adblock = QCheckBox("Блокировщик рекламы"); self.cb_adblock.setChecked(s["adblock"])
         self.cb_scripts = QCheckBox("Пользовательские скрипты (расширения)")
         self.cb_scripts.setChecked(s["userscripts"])
-        self.cb_voice = QCheckBox("Голос ассистента Adept"); self.cb_voice.setChecked(s["voice"])
+        self.cb_voice = QCheckBox("Голос ассистента ponb"); self.cb_voice.setChecked(s["voice"])
         self.cb_history = QCheckBox("Сохранять историю посещений")
         self.cb_history.setChecked(s.get("history", True))
         self.cb_tray = QCheckBox("Сворачивать в трей при закрытии")
@@ -1531,15 +1548,15 @@ class SettingsDialog(QDialog):
             layout.addWidget(cb)
         layout.addWidget(QLabel("Домашняя страница (start = стартовая страница Ace Fox):"))
         self.home_edit = QLineEdit(s["home_page"]); layout.addWidget(self.home_edit)
-        layout.addWidget(QLabel("Adept · ключ Qwen (DashScope API):"))
+        layout.addWidget(QLabel("ponb · ключ Qwen (DashScope API):"))
         self.qwen_key = QLineEdit(s.get("qwen_api_key", ""))
         self.qwen_key.setEchoMode(QLineEdit.EchoMode.Password)
         self.qwen_key.setPlaceholderText("sk-…")
         layout.addWidget(self.qwen_key)
-        layout.addWidget(QLabel("Adept · модель Qwen:"))
+        layout.addWidget(QLabel("ponb · модель Qwen:"))
         self.qwen_model = QLineEdit(s.get("qwen_model", "qwen-plus") or "qwen-plus")
         layout.addWidget(self.qwen_model)
-        layout.addWidget(QLabel("Adept · локальный ИИ (Qwen2.5 3B, без регистрации и лимитов):"))
+        layout.addWidget(QLabel("ponb · локальный ИИ (Qwen, без регистрации и лимитов):"))
         _, running, _ = local_ai_state()
         self.ai_status = QLabel("Статус: " + ("работает" if running else "не установлен"))
         layout.addWidget(self.ai_status)
@@ -1819,10 +1836,10 @@ class Browser(QMainWindow):
         self.vk_view = QWebEngineView(); self.vk_view.load(QUrl("https://vk.com/im"))
         self.vk_panel.setWidget(self.vk_view); self.vk_panel.setMinimumWidth(360)
         self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.vk_panel); self.vk_panel.hide()
-        self.adept_panel = QDockWidget("Adept — ассистент", self)
+        self.adept_panel = QDockWidget("ponb — ассистент", self)
         w = QWidget(); al = QVBoxLayout(w)
         self.adept_output = QPlainTextEdit(); self.adept_output.setReadOnly(True)
-        self.adept_input = QLineEdit(); self.adept_input.setPlaceholderText("Спроси Adept…")
+        self.adept_input = QLineEdit(); self.adept_input.setPlaceholderText("Спроси ponb…")
         b = QPushButton("Спросить"); b.clicked.connect(self.send_adept)
         self.adept_input.returnPressed.connect(self.send_adept)
         self.adept_ai_btn = QPushButton("Проверяю локальный ИИ…")
@@ -1831,7 +1848,7 @@ class Browser(QMainWindow):
         al.addWidget(self.adept_ai_btn)
         self.adept_panel.setWidget(w)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.adept_panel); self.adept_panel.hide()
-        self.adept = AdeptClient(self.settings); self.adept.voice_on = self.settings["voice"]
+        self.adept = ponbClient(self.settings); self.adept.voice_on = self.settings["voice"]
         self.adept.done.connect(self.show_adept_answer)
         self._refresh_ai_button()
         self.player = QMediaPlayer(); self.audio_out = QAudioOutput()
@@ -2152,7 +2169,7 @@ class Browser(QMainWindow):
             script.setRunsOnSubFrames(False)
             view.page().scripts().insert(script)
 
-    # ----- Adept -----
+    # ----- ponb -----
 
     def toggle_adept_panel(self):
         self.adept_panel.setVisible(not self.adept_panel.isVisible())
@@ -2173,14 +2190,14 @@ class Browser(QMainWindow):
         q = self.adept_input.text().strip()
         if not q: return
         self.adept_input.clear()
-        self.adept_output.appendPlainText(f"Ты: {q}\nAdept думает…")
+        self.adept_output.appendPlainText(f"Ты: {q}\nponb думает…")
         page = ""
         try: page = self.current_browser().url().toString()
         except Exception: page = ""
         self.adept.ask(q, page)
 
     def show_adept_answer(self, reply, wav_path, url):
-        self.adept_output.appendPlainText(f"Adept: {reply}\n")
+        self.adept_output.appendPlainText(f"ponb: {reply}\n")
         if url: self.add_new_tab(url)
         if wav_path and self.adept.voice_on:
             self.player.stop(); self.player.setSource(QUrl.fromLocalFile(wav_path)); self.player.play()
@@ -2251,7 +2268,7 @@ class Browser(QMainWindow):
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK_STYLE if self.settings["dark_theme"] else "")
 
-APP_VERSION = "1.2m"
+APP_VERSION = "1.3"
 
 UPDATE_API = "https://api.github.com/repos/arvenik/brawser-ace-fox-/releases/latest"
 RELEASES_URL = "https://github.com/arvenik/brawser-ace-fox-/releases/latest"
@@ -2426,10 +2443,10 @@ def show_welcome():
     msg.setWindowTitle(f"Ace Fox v{APP_VERSION}")
     msg.setText(f"🦊 Добро пожаловать в Ace Fox v{APP_VERSION}!")
     msg.setInformativeText(
-        "Что нового в 1.2m:\n"
-        "  • Стартовая страница теперь start.htm\n"
-        "  • Снег накапливается на кнопках и опадает при наведении курсора\n"
-        "  • Финальное обновление линейки 1.2\n\n"
+        "Что нового в 1.3:\n"
+        "  • Ассистент теперь называется ponb\n"
+        "  • ponb работает на модели Qwen3-4B\n"
+        "  • Интерфейс остался прежним\n\n"
         "Приятного пользования!"
     )
     msg.setIcon(QMessageBox.Icon.Information)
