@@ -13,9 +13,9 @@ from PyQt6.QtWidgets import (
 )
 
 APP_NAME = "Ace Fox"
-APP_VERSION = "1.3"
+APP_VERSION = "1.3o"
 EXE_NAME = "Ace Fox.exe"
-PAYLOAD_ZIP = "AceFox-1.3.zip"
+PAYLOAD_ZIP = "AceFox-1.3o.zip"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\AceFox"
 DEFAULT_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Programs" / APP_NAME
 

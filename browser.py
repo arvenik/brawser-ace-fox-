@@ -37,7 +37,7 @@ else:                               # запуск из исходников —
 APP_DIR.mkdir(parents=True, exist_ok=True)
 
 if RES_DIR != APP_DIR and not (APP_DIR / "settings.json").exists() and (RES_DIR / "settings.json").exists():
-    for _name in ("settings.json", "account.json", "history.json", "adept_memory.json", "session.json"):
+    for _name in ("settings.json", "history.json", "adept_memory.json", "session.json"):
         _src = RES_DIR / _name
         if _src.exists():
             try: shutil.copy2(_src, APP_DIR / _name)
@@ -48,7 +48,7 @@ if RES_DIR != APP_DIR and not (APP_DIR / "settings.json").exists() and (RES_DIR 
             try: shutil.copytree(_src, APP_DIR / _name, dirs_exist_ok=True)
             except OSError: pass
 
-SETTINGS_FILE = APP_DIR / "settings.json"; ACCOUNT_FILE = APP_DIR / "account.json"
+SETTINGS_FILE = APP_DIR / "settings.json"
 VOICE_FILE = APP_DIR / "speech.wav"; HISTORY_FILE = APP_DIR / "history.json"
 MUSIC_DIR = APP_DIR / "music"; MUSIC_HTML_FILE = APP_DIR / "music.html"
 START_HTML_FILE = APP_DIR / "start.htm"
@@ -73,12 +73,6 @@ def load_settings() -> dict:
 def save_settings(s: dict):
     SETTINGS_FILE.write_text(json.dumps(s, ensure_ascii=False, indent=2), encoding="utf-8")
 
-def load_account():
-    try: return json.loads(ACCOUNT_FILE.read_text(encoding="utf-8"))
-    except Exception: return None
-
-def save_account(a: dict):
-    ACCOUNT_FILE.write_text(json.dumps(a, ensure_ascii=False, indent=2), encoding="utf-8")
 
 def load_history() -> list:
     try: return json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
@@ -613,7 +607,6 @@ START_HTML = ('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title
  "<div class='tile' onclick=\"fn('downloads')\"><span class='em'>📥</span>Загрузки</div>"
  "<div class='tile' onclick=\"fn('bookmarks')\"><span class='em'>📚</span>Закладки</div>"
  "<div class='tile' onclick=\"fn('history')\"><span class='em'>🕘</span>История</div>"
- "<div class='tile' onclick=\"fn('account')\"><span class='em'>⭐</span>Premium</div>"
  "<div class='tile' onclick=\"fn('settings')\"><span class='em'>⚙</span>Настройки</div>"
  "<div class='tile' onclick=\"fn('extensions')\"><span class='em'>🧩</span>Расширения</div></div><script>"
  """(function(){var s=document.getElementById('snow');if(!s)return;var fl=['❄','❅','❆','•'];"""
@@ -659,7 +652,7 @@ class StartBridge(QObject):
             "vk": b.toggle_vk_panel, "adept": b.toggle_adept_panel, "music": b.toggle_music_panel,
             "game": b.toggle_game_panel, "cloud": b.toggle_cloud_panel,
             "downloads": b.toggle_downloads_panel, "bookmarks": b.toggle_bookmarks_panel,
-            "history": b.toggle_history_panel, "account": b.show_account,
+            "history": b.toggle_history_panel,
             "settings": b.show_settings, "extensions": b.show_extensions}
         if name in actions: actions[name]()
 
@@ -1222,78 +1215,6 @@ class GamePanel(QWidget):
         btn = QPushButton("🔄 Новая игра"); btn.clicked.connect(self.game.reset)
         layout.addWidget(self.game, alignment=Qt.AlignmentFlag.AlignCenter); layout.addWidget(btn)
 
-# ---------- АККАУНТ PREMIUM ----------
-
-EXTRACT_NAME_JS = ("(function(){var sels=['.top_profile_name','[data-testid=\"user-name\"]',"
- "'.LeftMenuItem--profile .LeftMenuItem__content','a[href^=\"/feed\"] .LeftMenuItem__label'];"
- "var name='';for(var i=0;i<sels.length;i++){var el=document.querySelector(sels[i]);"
- "if(el&&el.innerText.trim()){name=el.innerText.trim();break}}"
- "var img=document.querySelector('.top_profile_img')||document.querySelector('.LeftMenuItem--profile img')||"
- "document.querySelector('img[data-testid=\"user-avatar\"]');"
- "return JSON.stringify({name:name,avatar:img?img.src:''})})()")
-
-class AccountDialog(QDialog):
-    def __init__(self, browser):
-        super().__init__(browser); self.browser = browser
-        self.setWindowTitle("Ace Fox Premium"); self.resize(520, 620)
-        layout = QVBoxLayout(self)
-        if browser.account:
-            layout.addWidget(QLabel("⭐ Premium активирован"))
-            avatar_url = browser.account.get("avatar", "")
-            if avatar_url:
-                try:
-                    img = urllib.request.urlopen(avatar_url, timeout=10).read()
-                    pm = QPixmap(); pm.loadFromData(img)
-                    if not pm.isNull():
-                        lbl = QLabel()
-                        lbl.setPixmap(pm.scaled(96, 96, Qt.AspectRatioMode.KeepAspectRatio,
-                                                Qt.TransformationMode.SmoothTransformation))
-                        lbl.setAlignment(Qt.AlignmentFlag.AlignCenter); layout.addWidget(lbl)
-                except Exception: pass
-            layout.addWidget(QLabel(f"Аккаунт: {browser.account.get('name', 'Premium-пользователь')}"))
-            if browser.account.get("since"):
-                layout.addWidget(QLabel(f"Премиум с: {browser.account['since']}"))
-            layout.addWidget(QLabel("Все функции бесплатны:\n• Browstrim — своя стрим-платформа\n"
-                "• Своя стартовая страница с поиском и плитками\n"
-                "• Мессенджер VK и ассистент ponb (24 года!)\n"
-                "• Музыка Ace Fox: архив, плейлист, плееры\n"
-                "• Облако Ace Fox: сжатое хранилище\n"
-                "• Блокировщик рекламы, загрузки, закладки, история\n"
-                "• Мини-игра «Шахта»\n• Расширения (скрипты и MV3)\n• Тёмная тема"))
-            b1 = QPushButton("⚙ Настройки"); b1.clicked.connect(self.open_settings)
-            b2 = QPushButton("🧩 Расширения"); b2.clicked.connect(self.open_extensions)
-            b3 = QPushButton("Выйти из аккаунта"); b3.clicked.connect(self.logout)
-            for b in (b1, b2, b3): layout.addWidget(b)
-        else:
-            layout.addWidget(QLabel("Войди через VK — и премиум активируется автоматически. Полностью бесплатно."))
-            self.view = QWebEngineView(); self.view.load(QUrl("https://vk.com/login"))
-            layout.addWidget(self.view, stretch=1)
-            btn = QPushButton("Я вошёл — создать аккаунт"); btn.clicked.connect(self.finish_login)
-            layout.addWidget(btn)
-
-    def finish_login(self):
-        self.view.page().runJavaScript(EXTRACT_NAME_JS, 0, self.on_name_extracted)
-
-    def on_name_extracted(self, data):
-        try: info = json.loads(data) if isinstance(data, str) else {}
-        except Exception: info = {}
-        self.browser.account = {"name": (info.get("name") or "").strip() or "Premium-пользователь",
-            "avatar": info.get("avatar", ""), "premium": True,
-            "id": f"vk-{random.randint(10000000, 99999999)}",
-            "since": datetime.date.today().isoformat()}
-        save_account(self.browser.account); self.browser.refresh_account_status(); self.accept()
-
-    def open_settings(self):
-        self.browser.show_settings(); self.accept()
-
-    def open_extensions(self):
-        self.browser.show_extensions(); self.accept()
-
-    def logout(self):
-        self.browser.account = None
-        if ACCOUNT_FILE.exists(): ACCOUNT_FILE.unlink()
-        self.browser.refresh_account_status(); self.accept()
-
 # ---------- ЛОКАЛЬНЫЙ ИИ (llama.cpp + Qwen2.5 3B) ----------
 
 LOCAL_AI_DIR = Path(os.environ.get("LOCALAPPDATA") or str(Path.home())) / "AceFoxAI"
@@ -1738,9 +1659,9 @@ class WindowTitleBar(QWidget):
 
 
 class Browser(QMainWindow):
-    def __init__(self, settings: dict, account):
+    def __init__(self, settings: dict):
         super().__init__()
-        self.settings = settings; self.account = account
+        self.settings = settings
         self.history_entries = load_history()
         self.setWindowTitle("Ace Fox"); self.setWindowIcon(make_ace_fox_icon())
         self._really_quit = False; self.tray = None
@@ -1786,7 +1707,6 @@ class Browser(QMainWindow):
             ("music", "🎵", "Музыка Ace Fox — архив, плейлист и плееры", self.toggle_music_panel),
             ("cloud", "☁", "Облако Ace Fox — сжатое хранилище файлов", self.toggle_cloud_panel),
             ("streams", "📺", "Browstrim — стримь и смотри", self.toggle_streams_panel),
-            ("premium", "⭐", "Ace Fox Premium — бесплатно, вход через VK", self.show_account),
             ("settings", "⚙", "Настройки", self.show_settings),
             ("downloads", "📥", "Загрузки", self.toggle_downloads_panel),
             ("bookmarks", "📚", "Закладки", self.toggle_bookmarks_panel),
@@ -1828,7 +1748,7 @@ class Browser(QMainWindow):
         self.closed_tabs = []
         self.add_new_tab(self.settings["home_page"])
         self.tabs.currentChanged.connect(self.sync_url_bar)
-        self.statusBar().showMessage("⭐ Premium недоступен — войдите через VK")
+        self.statusBar().showMessage("Все функции бесплатны")
 
     def _build_panels(self):
         self.vk_panel = QDockWidget("VK Мессенджер", self)
@@ -2250,15 +2170,6 @@ class Browser(QMainWindow):
 
     # ----- аккаунт и настройки -----
 
-    def refresh_account_status(self):
-        if self.account:
-            self.statusBar().showMessage(f"⭐ Premium: {self.account.get('name', '')} — все функции активны")
-        else:
-            self.statusBar().showMessage("⭐ Premium недоступен — войдите через VK")
-
-    def show_account(self):
-        AccountDialog(self).exec()
-
     def show_settings(self):
         SettingsDialog(self).exec()
 
@@ -2268,7 +2179,7 @@ class Browser(QMainWindow):
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK_STYLE if self.settings["dark_theme"] else "")
 
-APP_VERSION = "1.3"
+APP_VERSION = "1.3o"
 
 UPDATE_API = "https://api.github.com/repos/arvenik/brawser-ace-fox-/releases/latest"
 RELEASES_URL = "https://github.com/arvenik/brawser-ace-fox-/releases/latest"
@@ -2443,10 +2354,10 @@ def show_welcome():
     msg.setWindowTitle(f"Ace Fox v{APP_VERSION}")
     msg.setText(f"🦊 Добро пожаловать в Ace Fox v{APP_VERSION}!")
     msg.setInformativeText(
-        "Что нового в 1.3:\n"
-        "  • Ассистент теперь называется ponb\n"
-        "  • ponb работает на модели Qwen3-4B\n"
-        "  • Интерфейс остался прежним\n\n"
+        "Что нового в 1.3o:\n"
+        "  • Premium полностью убран — все функции бесплатны без входа\n"
+        "  • Больше нет кнопки ⭐ и плитки Premium\n"
+        "  • Все возможности 1.3 на месте\n\n"
         "Приятного пользования!"
     )
     msg.setIcon(QMessageBox.Icon.Information)
@@ -2464,10 +2375,10 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
     app.setWindowIcon(make_ace_fox_icon())
     write_splash_page()
-    window = Browser(settings, load_account())
+    window = Browser(settings)
     QTimer.singleShot(2500, lambda: check_updates(window))
     show_welcome()
-    window.apply_theme(); window.refresh_account_status()
+    window.apply_theme()
     splash = SplashWindow()
     splash.revealing.connect(window.show)
     splash.finished.connect(splash.deleteLater)
