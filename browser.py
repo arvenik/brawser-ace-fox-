@@ -64,7 +64,7 @@ DEFAULT_SETTINGS = {"dark_theme": False, "adblock": True, "userscripts": True,
     "bookmarks": [], "playlist": [], "tray": True,
     "ai_provider": "qwen", "qwen_api_key": "", "qwen_model": "qwen-plus",
     "qwen_base": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    "vk_client_id": "54991634", "vk_redirect_uri": DEFAULT_VK_REDIRECT}
+    "vk_client_id": "54994168", "vk_redirect_uri": DEFAULT_VK_REDIRECT}
 
 def load_settings() -> dict:
     out = dict(DEFAULT_SETTINGS)
@@ -2478,7 +2478,7 @@ class Browser(QMainWindow):
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK_STYLE if self.settings["dark_theme"] else "")
 
-APP_VERSION = "1.3m"
+APP_VERSION = "1.4"
 
 UPDATE_API = "https://api.github.com/repos/arvenik/brawser-ace-fox-/releases/latest"
 RELEASES_URL = "https://github.com/arvenik/brawser-ace-fox-/releases/latest"
@@ -2653,10 +2653,11 @@ def show_welcome():
     msg.setWindowTitle(f"Ace Fox v{APP_VERSION}")
     msg.setText(f"🦊 Добро пожаловать в Ace Fox v{APP_VERSION}!")
     msg.setInformativeText(
-        "Что нового в 1.3m:\n"
-        "  • Фильтр рекламы ускорен: часть ядра перенесена на Rust (acefox_core.dll)\n"
-        "  • Подключён твой VK ID для бизнеса: приложение ponb (ID 54991634)\n"
-        "  • Выпущен APK для Android без Premium\n"
+        "Что нового в 1.4:\n"
+        "  • Вход через VK ID для бизнеса настроен под отдельное приложение Ace Fox (ID 54994168)\n"
+        "  • Trusted Redirect URL приложения: https://arvenik.github.io/brawser-ace-fox-/vk-callback.html\n"
+        "  • Rust-ядро фильтрации рекламы (acefox_core.dll)\n"
+        "  • APK для Android без Premium\n"
         "  • Все функции по-прежнему бесплатны\n\n"
         "Приятного пользования!"
     )
