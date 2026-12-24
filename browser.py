@@ -1,4 +1,4 @@
-import sys, os, json, re, ast, random, shutil, zipfile, tempfile, datetime, math, struct, wave, time, threading, subprocess
+import sys, os, json, re, ast, random, shutil, zipfile, tempfile, datetime, math, struct, wave, time, threading, subprocess, hashlib, base64
 import urllib.request, urllib.parse, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -48,7 +48,7 @@ if RES_DIR != APP_DIR and not (APP_DIR / "settings.json").exists() and (RES_DIR 
             try: shutil.copytree(_src, APP_DIR / _name, dirs_exist_ok=True)
             except OSError: pass
 
-SETTINGS_FILE = APP_DIR / "settings.json"
+SETTINGS_FILE = APP_DIR / "settings.json"; ACCOUNT_FILE = APP_DIR / "account.json"
 VOICE_FILE = APP_DIR / "speech.wav"; HISTORY_FILE = APP_DIR / "history.json"
 MUSIC_DIR = APP_DIR / "music"; MUSIC_HTML_FILE = APP_DIR / "music.html"
 START_HTML_FILE = APP_DIR / "start.htm"
@@ -58,11 +58,13 @@ SESSION_FILE = APP_DIR / "session.json"
 STREAM_HTML_FILE = APP_DIR / "browstrim.html"; SPLASH_HTML_FILE = APP_DIR / "splash.html"
 STREAM_PORT_RANGE = range(8050, 8060)
 
+DEFAULT_VK_REDIRECT = "https://arvenik.github.io/brawser-ace-fox-/vk-callback.html"
 DEFAULT_SETTINGS = {"dark_theme": False, "adblock": True, "userscripts": True,
     "voice": True, "history": True, "home_page": "start", "scripts": {},
     "bookmarks": [], "playlist": [], "tray": True,
     "ai_provider": "qwen", "qwen_api_key": "", "qwen_model": "qwen-plus",
-    "qwen_base": "https://dashscope.aliyuncs.com/compatible-mode/v1"}
+    "qwen_base": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "vk_client_id": "", "vk_redirect_uri": DEFAULT_VK_REDIRECT}
 
 def load_settings() -> dict:
     out = dict(DEFAULT_SETTINGS)
@@ -72,6 +74,16 @@ def load_settings() -> dict:
 
 def save_settings(s: dict):
     SETTINGS_FILE.write_text(json.dumps(s, ensure_ascii=False, indent=2), encoding="utf-8")
+
+def load_account():
+    try:
+        data = json.loads(ACCOUNT_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+def save_account(a: dict):
+    ACCOUNT_FILE.write_text(json.dumps(a, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def load_history() -> list:
@@ -600,6 +612,7 @@ START_HTML = ('<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title
  '<h2>ДОМАШНИЕ СТРАНИЦЫ</h2><div class="grid" id="tiles"></div><h2>ФУНКЦИИ ACE FOX</h2><div class="fgrid">'
  "<div class='tile' onclick=\"fn('streams')\"><span class='em'>📺</span>Browstrim</div>"
  "<div class='tile' onclick=\"fn('vk')\"><span class='em'>💬</span>Мессенджер VK</div>"
+ "<div class='tile' onclick=\"fn('account')\"><span class='em'>👤</span>Аккаунт VK ID</div>"
  "<div class='tile' onclick=\"fn('adept')\"><span class='em'>🤖</span>ponb</div>"
  "<div class='tile' onclick=\"fn('music')\"><span class='em'>🎵</span>Музыка</div>"
  "<div class='tile' onclick=\"fn('game')\"><span class='em'>⛏</span>Шахта</div>"
@@ -652,7 +665,7 @@ class StartBridge(QObject):
             "vk": b.toggle_vk_panel, "adept": b.toggle_adept_panel, "music": b.toggle_music_panel,
             "game": b.toggle_game_panel, "cloud": b.toggle_cloud_panel,
             "downloads": b.toggle_downloads_panel, "bookmarks": b.toggle_bookmarks_panel,
-            "history": b.toggle_history_panel,
+            "history": b.toggle_history_panel, "account": b.show_account,
             "settings": b.show_settings, "extensions": b.show_extensions}
         if name in actions: actions[name]()
 
@@ -1215,6 +1228,242 @@ class GamePanel(QWidget):
         btn = QPushButton("🔄 Новая игра"); btn.clicked.connect(self.game.reset)
         layout.addWidget(self.game, alignment=Qt.AlignmentFlag.AlignCenter); layout.addWidget(btn)
 
+# ---------- VK ID (официальный OAuth 2.1 + PKCE) ----------
+
+VKID_BASE = "https://id.vk.ru"
+VKID_SCOPE = "vkid.personal_info email"
+
+def _b64url(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+def vkid_pkce_pair():
+    verifier = _b64url(os.urandom(50))
+    challenge = _b64url(hashlib.sha256(verifier.encode("ascii")).digest())
+    return verifier, challenge
+
+def vkid_authorize_url(client_id: str, redirect_uri: str, state: str, challenge: str) -> str:
+    params = {
+        "response_type": "code",
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "scope": VKID_SCOPE,
+        "prompt": "login",
+        "lang_id": "0",
+    }
+    return VKID_BASE + "/authorize?" + urllib.parse.urlencode(params)
+
+def _vk_post(url: str, data: dict) -> dict:
+    body = urllib.parse.urlencode(data).encode("utf-8")
+    req = urllib.request.Request(url, data=body, headers={
+        "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "AceFox"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+def vkid_exchange_code(client_id, redirect_uri, code, device_id, code_verifier, state):
+    data = {
+        "grant_type": "authorization_code",
+        "code_verifier": code_verifier,
+        "redirect_uri": redirect_uri,
+        "code": code,
+        "client_id": client_id,
+        "device_id": device_id,
+        "state": state,
+    }
+    tokens = _vk_post(VKID_BASE + "/oauth2/auth", data)
+    if tokens.get("error"):
+        raise RuntimeError(tokens.get("error_description") or tokens.get("error"))
+    user = _vk_post(VKID_BASE + "/oauth2/user_info", {
+        "client_id": client_id, "access_token": tokens.get("access_token", "")})
+    if user.get("error"):
+        raise RuntimeError(user.get("error_description") or user.get("error"))
+    return tokens, (user.get("user") or {})
+
+class AccountDialog(QDialog):
+    vk_done = pyqtSignal(dict)
+    vk_error = pyqtSignal(str)
+
+    def __init__(self, browser):
+        super().__init__(browser)
+        self.browser = browser
+        self.account = browser.account
+        self.setWindowTitle("Аккаунт Ace Fox — VK ID")
+        self.resize(560, 690)
+        self.layout_box = QVBoxLayout(self)
+        self._verifier = None; self._state = None
+        self._redirect_uri = None; self._client_id = None
+        self.vk_done.connect(self._on_vk_done)
+        self.vk_error.connect(self._on_vk_error)
+        self.view = None
+        self._render()
+
+    def _clear(self):
+        while self.layout_box.count():
+            item = self.layout_box.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+
+    def _render(self):
+        self._clear()
+        layout = self.layout_box
+        if self.account:
+            title = QLabel("👤 Вход через VK ID выполнен")
+            title.setStyleSheet("font-size:16px;font-weight:600")
+            layout.addWidget(title)
+            avatar = self.account.get("avatar", "")
+            if avatar:
+                try:
+                    req = urllib.request.Request(avatar, headers={"User-Agent": "AceFox"})
+                    raw = urllib.request.urlopen(req, timeout=3).read()
+                    pm = QPixmap(); pm.loadFromData(raw)
+                    if not pm.isNull():
+                        lbl = QLabel()
+                        lbl.setPixmap(pm.scaled(96, 96, Qt.AspectRatioMode.KeepAspectRatio,
+                                                Qt.TransformationMode.SmoothTransformation))
+                        lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                        layout.addWidget(lbl)
+                except Exception:
+                    pass
+            layout.addWidget(QLabel(f"Имя: {self.account.get('name') or 'Пользователь VK ID'}"))
+            if self.account.get("email"):
+                layout.addWidget(QLabel(f"Email: {self.account['email']}"))
+            if self.account.get("id"):
+                layout.addWidget(QLabel(f"VK ID: {self.account['id']}"))
+            if self.account.get("since"):
+                layout.addWidget(QLabel(f"В Ace Fox с: {self.account['since']}"))
+            layout.addWidget(QLabel("Все функции Ace Fox по-прежнему бесплатны."))
+            b_out = QPushButton("Выйти из аккаунта")
+            b_out.clicked.connect(self.logout)
+            layout.addWidget(b_out)
+            layout.addStretch(1)
+            return
+        s = self.browser.settings
+        layout.addWidget(QLabel("Регистрация и вход в Ace Fox через официальный VK ID (OAuth 2.1 + PKCE)."))
+        layout.addWidget(QLabel("1. Создай приложение в кабинете VK ID для бизнеса: https://id.vk.ru/ "
+                                "(тип «Веб») и укажи доверенный Redirect URL:"))
+        redirect = (s.get("vk_redirect_uri") or DEFAULT_VK_REDIRECT).strip()
+        rid = QLabel(redirect)
+        rid.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(rid)
+        layout.addWidget(QLabel("2. Скопируй Client ID приложения и вставь сюда:"))
+        self.client_edit = QLineEdit(s.get("vk_client_id", ""))
+        self.client_edit.setPlaceholderText("Client ID из VK ID")
+        layout.addWidget(self.client_edit)
+        self.login_btn = QPushButton("Войти через VK ID")
+        self.login_btn.clicked.connect(self.start_login)
+        layout.addWidget(self.login_btn)
+        self.status = QLabel("")
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        self.view = QWebEngineView()
+        self.view.setMinimumHeight(360)
+        self.view.hide()
+        layout.addWidget(self.view, stretch=1)
+        if s.get("vk_client_id"):
+            self.status.setText("Можно нажать «Войти через VK ID» — откроется форма VK ID.")
+
+    def start_login(self):
+        client_id = self.client_edit.text().strip()
+        if not client_id:
+            self.status.setText("Сначала укажи Client ID приложения VK ID.")
+            return
+        redirect = (self.browser.settings.get("vk_redirect_uri") or DEFAULT_VK_REDIRECT).strip()
+        self.browser.settings["vk_client_id"] = client_id
+        save_settings(self.browser.settings)
+        self._client_id = client_id; self._redirect_uri = redirect
+        self._verifier, challenge = vkid_pkce_pair()
+        self._state = _b64url(os.urandom(32))
+        url = vkid_authorize_url(client_id, redirect, self._state, challenge)
+        self.login_btn.setEnabled(False)
+        self.status.setText("Открываю VK ID… Войди в аккаунт и разреши доступ.")
+        self.view.urlChanged.connect(self._on_vk_url)
+        self.view.show()
+        self.view.load(QUrl(url))
+
+    def _on_vk_url(self, qurl):
+        if not self._redirect_uri:
+            return
+        url = qurl.toString()
+        if not url.startswith(self._redirect_uri):
+            return
+        parsed = urllib.parse.urlparse(url)
+        params = urllib.parse.parse_qs(parsed.query)
+        if not params and parsed.fragment:
+            params = urllib.parse.parse_qs(parsed.fragment)
+        err = (params.get("error") or [""])[0]
+        if err:
+            self._on_vk_error((params.get("error_description") or [err])[0])
+            return
+        code = (params.get("code") or [""])[0]
+        state = (params.get("state") or [""])[0]
+        device_id = (params.get("device_id") or [""])[0]
+        if not code:
+            self._on_vk_error("VK ID не вернул код подтверждения.")
+            return
+        if state != self._state:
+            self._on_vk_error("Проверка state не пройдена — попробуй войти ещё раз.")
+            return
+        self.status.setText("Обмениваю код на токен…")
+        args = (self._client_id, self._redirect_uri, code, device_id, self._verifier, state)
+        threading.Thread(target=self._exchange_worker, args=args, daemon=True).start()
+
+    def _exchange_worker(self, client_id, redirect_uri, code, device_id, verifier, state):
+        try:
+            tokens, info = vkid_exchange_code(client_id, redirect_uri, code, device_id, verifier, state)
+            self.vk_done.emit({"tokens": tokens, "info": info, "device_id": device_id})
+        except Exception as exc:
+            self.vk_error.emit(str(exc))
+
+    def _on_vk_done(self, data):
+        tokens = data.get("tokens") or {}
+        info = data.get("info") or {}
+        first = str(info.get("first_name") or "").strip()
+        last = str(info.get("last_name") or "").strip()
+        name = (first + " " + last).strip() or "Пользователь VK ID"
+        account = {
+            "provider": "vk_id",
+            "id": str(info.get("user_id") or tokens.get("user_id") or ""),
+            "name": name,
+            "avatar": str(info.get("avatar") or ""),
+            "email": str(info.get("email") or ""),
+            "since": datetime.date.today().isoformat(),
+            "access_token": str(tokens.get("access_token") or ""),
+            "refresh_token": str(tokens.get("refresh_token") or ""),
+            "expires_at": int(time.time()) + int(tokens.get("expires_in") or 0),
+            "device_id": str(data.get("device_id") or ""),
+        }
+        self.browser.account = account
+        save_account(account)
+        self.browser.refresh_account_status()
+        self.account = account
+        self._render()
+        QMessageBox.information(self, "VK ID", f"Готово! Вы вошли как {name}.")
+
+    def _on_vk_error(self, msg):
+        self.status.setText(f"Ошибка VK ID: {msg}")
+        if hasattr(self, "login_btn"):
+            self.login_btn.setEnabled(True)
+
+    def logout(self):
+        acc = self.account or {}
+        token = acc.get("access_token")
+        client_id = self.browser.settings.get("vk_client_id") or self._client_id
+        if token and client_id:
+            try:
+                _vk_post(VKID_BASE + "/oauth2/logout", {"client_id": client_id, "access_token": token})
+            except Exception:
+                pass
+        self.browser.account = None
+        try:
+            if ACCOUNT_FILE.exists(): ACCOUNT_FILE.unlink()
+        except OSError:
+            pass
+        self.browser.refresh_account_status()
+        self.accept()
+
 # ---------- ЛОКАЛЬНЫЙ ИИ (llama.cpp + Qwen2.5 3B) ----------
 
 LOCAL_AI_DIR = Path(os.environ.get("LOCALAPPDATA") or str(Path.home())) / "AceFoxAI"
@@ -1454,7 +1703,7 @@ def install_local_ai(parent):
 class SettingsDialog(QDialog):
     def __init__(self, browser):
         super().__init__(browser); self.browser = browser
-        self.setWindowTitle("Настройки Ace Fox"); self.resize(480, 600)
+        self.setWindowTitle("Настройки Ace Fox"); self.resize(500, 720)
         s = browser.settings; layout = QVBoxLayout(self)
         self.cb_dark = QCheckBox("Тёмная тема браузера"); self.cb_dark.setChecked(s["dark_theme"])
         self.cb_adblock = QCheckBox("Блокировщик рекламы"); self.cb_adblock.setChecked(s["adblock"])
@@ -1484,6 +1733,13 @@ class SettingsDialog(QDialog):
         self.ai_btn = QPushButton("Установить локальный ИИ (~2 ГБ)")
         self.ai_btn.clicked.connect(lambda: install_local_ai(self))
         layout.addWidget(self.ai_btn)
+        layout.addWidget(QLabel("VK ID для бизнеса · Client ID приложения (https://id.vk.ru/):"))
+        self.vk_client_id = QLineEdit(s.get("vk_client_id", ""))
+        self.vk_client_id.setPlaceholderText("например, 12345678")
+        layout.addWidget(self.vk_client_id)
+        layout.addWidget(QLabel("VK ID · доверенный Redirect URL:"))
+        self.vk_redirect = QLineEdit(s.get("vk_redirect_uri", DEFAULT_VK_REDIRECT))
+        layout.addWidget(self.vk_redirect)
         btn = QPushButton("Сохранить"); btn.clicked.connect(self.save); layout.addWidget(btn)
 
     def save(self):
@@ -1494,6 +1750,8 @@ class SettingsDialog(QDialog):
         s["home_page"] = self.home_edit.text().strip() or "start"
         s["qwen_api_key"] = self.qwen_key.text().strip()
         s["qwen_model"] = self.qwen_model.text().strip() or "qwen-plus"
+        s["vk_client_id"] = self.vk_client_id.text().strip()
+        s["vk_redirect_uri"] = self.vk_redirect.text().strip() or DEFAULT_VK_REDIRECT
         save_settings(s)
         self.browser.blocker.enabled = s["adblock"]; self.browser.adept.voice_on = s["voice"]
         self.browser.adept.update_settings(s)
@@ -1662,6 +1920,7 @@ class Browser(QMainWindow):
     def __init__(self, settings: dict):
         super().__init__()
         self.settings = settings
+        self.account = load_account()
         self.history_entries = load_history()
         self.setWindowTitle("Ace Fox"); self.setWindowIcon(make_ace_fox_icon())
         self._really_quit = False; self.tray = None
@@ -1702,6 +1961,7 @@ class Browser(QMainWindow):
             ("reload", "⟳", "", lambda: self.current_browser().reload()),
             ("home", "🏠", "", lambda: self.navigate_to(self.settings["home_page"])),
             ("bookmark", "🔖", "Добавить/убрать закладку (Ctrl+D)", self.toggle_bookmark),
+            ("account", "👤", "Аккаунт: регистрация и вход через VK ID", self.show_account),
             ("vk", "💬", "", self.toggle_vk_panel),
             ("ai", "🤖", "", self.toggle_adept_panel),
             ("music", "🎵", "Музыка Ace Fox — архив, плейлист и плееры", self.toggle_music_panel),
@@ -1748,7 +2008,7 @@ class Browser(QMainWindow):
         self.closed_tabs = []
         self.add_new_tab(self.settings["home_page"])
         self.tabs.currentChanged.connect(self.sync_url_bar)
-        self.statusBar().showMessage("Все функции бесплатны")
+        self.refresh_account_status()
 
     def _build_panels(self):
         self.vk_panel = QDockWidget("VK Мессенджер", self)
@@ -2170,6 +2430,15 @@ class Browser(QMainWindow):
 
     # ----- аккаунт и настройки -----
 
+    def refresh_account_status(self):
+        if self.account:
+            self.statusBar().showMessage(f"VK ID: {self.account.get('name', '')} — вход выполнен")
+        else:
+            self.statusBar().showMessage("Все функции бесплатны · Вход через VK ID")
+
+    def show_account(self):
+        AccountDialog(self).exec()
+
     def show_settings(self):
         SettingsDialog(self).exec()
 
@@ -2179,7 +2448,7 @@ class Browser(QMainWindow):
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK_STYLE if self.settings["dark_theme"] else "")
 
-APP_VERSION = "1.3o"
+APP_VERSION = "1.3p"
 
 UPDATE_API = "https://api.github.com/repos/arvenik/brawser-ace-fox-/releases/latest"
 RELEASES_URL = "https://github.com/arvenik/brawser-ace-fox-/releases/latest"
@@ -2354,10 +2623,11 @@ def show_welcome():
     msg.setWindowTitle(f"Ace Fox v{APP_VERSION}")
     msg.setText(f"🦊 Добро пожаловать в Ace Fox v{APP_VERSION}!")
     msg.setInformativeText(
-        "Что нового в 1.3o:\n"
-        "  • Premium полностью убран — все функции бесплатны без входа\n"
-        "  • Больше нет кнопки ⭐ и плитки Premium\n"
-        "  • Все возможности 1.3 на месте\n\n"
+        "Что нового в 1.3p:\n"
+        "  • Регистрация и вход через официальный VK ID (OAuth 2.1 + PKCE)\n"
+        "  • Кнопка 👤 «Аккаунт VK ID» на панели и плитка на стартовой\n"
+        "  • Client ID и Redirect URL настраиваются в «Настройках»\n"
+        "  • Premium по-прежнему нет — все функции бесплатны\n\n"
         "Приятного пользования!"
     )
     msg.setIcon(QMessageBox.Icon.Information)

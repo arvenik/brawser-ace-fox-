@@ -13,9 +13,9 @@ from PyQt6.QtWidgets import (
 )
 
 APP_NAME = "Ace Fox"
-APP_VERSION = "1.3o"
+APP_VERSION = "1.3p"
 EXE_NAME = "Ace Fox.exe"
-PAYLOAD_ZIP = "AceFox-1.3o.zip"
+PAYLOAD_ZIP = "AceFox-1.3p.zip"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\AceFox"
 DEFAULT_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Programs" / APP_NAME
 
@@ -78,11 +78,14 @@ def write_registry(target: Path) -> None:
 
 
 def app_running() -> bool:
-    out = subprocess.run(
-        ["tasklist", "/FI", f"IMAGENAME eq {EXE_NAME}", "/NH"],
-        capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-    ).stdout
-    return EXE_NAME.lower() in out.lower()
+    try:
+        out = subprocess.run(
+            ["tasklist", "/FI", f"IMAGENAME eq {EXE_NAME}", "/NH"],
+            capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).stdout or b""
+        return EXE_NAME.lower().encode("ascii", "ignore") in out.lower()
+    except Exception:
+        return False
 
 
 class InstallWorker(QThread):
