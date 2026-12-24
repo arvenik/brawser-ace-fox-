@@ -1,4 +1,4 @@
-import sys, os, json, re, ast, random, shutil, zipfile, tempfile, datetime, math, struct, wave, time, threading, subprocess, hashlib, base64
+import sys, os, json, re, ast, random, shutil, zipfile, tempfile, datetime, math, struct, wave, time, threading, subprocess, hashlib, base64, ctypes
 import urllib.request, urllib.parse, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -64,7 +64,7 @@ DEFAULT_SETTINGS = {"dark_theme": False, "adblock": True, "userscripts": True,
     "bookmarks": [], "playlist": [], "tray": True,
     "ai_provider": "qwen", "qwen_api_key": "", "qwen_model": "qwen-plus",
     "qwen_base": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    "vk_client_id": "", "vk_redirect_uri": DEFAULT_VK_REDIRECT}
+    "vk_client_id": "54991634", "vk_redirect_uri": DEFAULT_VK_REDIRECT}
 
 def load_settings() -> dict:
     out = dict(DEFAULT_SETTINGS)
@@ -134,13 +134,43 @@ AD_HOSTS = ("google-analytics.com", "googlesyndication.com", "doubleclick.net",
     "top-fwz1.mail.ru", "hotlog.ru", "adriver.ru", "betweendigital.com", "sape.ru",
     "luckyads.pro")
 
+def _load_rust_core():
+    """Загружает Rust-ядро фильтрации (acefox_core.dll), если оно есть рядом с приложением."""
+    try:
+        from pathlib import Path as _P
+        base = _P(getattr(sys, "_MEIPASS", _P(__file__).resolve().parent))
+        for path in (base / "acefox_core.dll", RES_DIR / "acefox_core.dll", APP_DIR / "acefox_core.dll"):
+            if path.exists():
+                lib = ctypes.CDLL(str(path))
+                lib.acefox_init.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+                lib.acefox_init.restype = ctypes.c_int
+                lib.acefox_is_blocked.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+                lib.acefox_is_blocked.restype = ctypes.c_int
+                rules = "\n".join(AD_HOSTS).encode("utf-8")
+                lib.acefox_init(rules, len(rules))
+                return lib
+    except Exception:
+        pass
+    return None
+
+RUST_CORE = _load_rust_core()
+
 class AdBlocker(QWebEngineUrlRequestInterceptor):
     def __init__(self):
-        super().__init__(); self.blocked = 0; self.enabled = True
+        super().__init__(); self.blocked = 0; self.enabled = True; self.rust = RUST_CORE
 
     def interceptRequest(self, info):
         if not self.enabled: return
-        host = info.requestUrl().host().lower()
+        url = info.requestUrl()
+        if self.rust is not None:
+            try:
+                raw = url.toString().encode("utf-8")
+                if self.rust.acefox_is_blocked(raw, len(raw)):
+                    self.blocked += 1; info.block(True)
+                return
+            except Exception:
+                pass
+        host = url.host().lower()
         if any(h in host for h in AD_HOSTS):
             self.blocked += 1; info.block(True)
 
@@ -2448,7 +2478,7 @@ class Browser(QMainWindow):
     def apply_theme(self):
         QApplication.instance().setStyleSheet(DARK_STYLE if self.settings["dark_theme"] else "")
 
-APP_VERSION = "1.3p"
+APP_VERSION = "1.3m"
 
 UPDATE_API = "https://api.github.com/repos/arvenik/brawser-ace-fox-/releases/latest"
 RELEASES_URL = "https://github.com/arvenik/brawser-ace-fox-/releases/latest"
@@ -2623,11 +2653,11 @@ def show_welcome():
     msg.setWindowTitle(f"Ace Fox v{APP_VERSION}")
     msg.setText(f"🦊 Добро пожаловать в Ace Fox v{APP_VERSION}!")
     msg.setInformativeText(
-        "Что нового в 1.3p:\n"
-        "  • Регистрация и вход через официальный VK ID (OAuth 2.1 + PKCE)\n"
-        "  • Кнопка 👤 «Аккаунт VK ID» на панели и плитка на стартовой\n"
-        "  • Client ID и Redirect URL настраиваются в «Настройках»\n"
-        "  • Premium по-прежнему нет — все функции бесплатны\n\n"
+        "Что нового в 1.3m:\n"
+        "  • Фильтр рекламы ускорен: часть ядра перенесена на Rust (acefox_core.dll)\n"
+        "  • Подключён твой VK ID для бизнеса: приложение ponb (ID 54991634)\n"
+        "  • Выпущен APK для Android без Premium\n"
+        "  • Все функции по-прежнему бесплатны\n\n"
         "Приятного пользования!"
     )
     msg.setIcon(QMessageBox.Icon.Information)
